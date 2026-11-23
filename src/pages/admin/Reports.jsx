@@ -118,9 +118,11 @@ export function ReportsPanel({
   const setShowArchived = onShowArchivedChange ?? setInternalArchived;
   const completionFilter = completionFilterProp ?? readCompletionFilter(searchParams);
 
+  // React Router applies location updates in a transition, so `prev` can still hold the
+  // previous class right after a class change and would write it back into the URL.
   const setSearch = (value) => {
-    setSearchParams((prev) => {
-      const next = new URLSearchParams(prev);
+    setSearchParams(() => {
+      const next = new URLSearchParams(window.location.search);
       if (value) next.set('q', value);
       else next.delete('q');
       return next;
@@ -128,8 +130,8 @@ export function ReportsPanel({
   };
 
   const writeLessonParam = useCallback((value) => {
-    setSearchParams((prev) => {
-      const next = new URLSearchParams(prev);
+    setSearchParams(() => {
+      const next = new URLSearchParams(window.location.search);
       if (value) next.set('lesson', value);
       else next.delete('lesson');
       return next;
@@ -141,8 +143,8 @@ export function ReportsPanel({
       onCompletionFilterChange(value);
       return;
     }
-    setSearchParams((prev) => {
-      const next = new URLSearchParams(prev);
+    setSearchParams(() => {
+      const next = new URLSearchParams(window.location.search);
       if (value === 'missing' || value === 'done') next.set('filter', value);
       else next.delete('filter');
       return next;

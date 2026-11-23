@@ -81,8 +81,8 @@ export function ReportsHubPage() {
   }, [searchParams]);
 
   const setTab = (id) => {
-    setSearchParams((prev) => {
-      const next = new URLSearchParams(prev);
+    setSearchParams(() => {
+      const next = new URLSearchParams(window.location.search);
       next.set('tab', id);
       return next;
     }, { replace: true });
