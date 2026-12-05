@@ -11,6 +11,7 @@ import {
   StudentLearnRoute,
   StudentProjectRoute,
   StudentLessonsReviewRoute,
+  StudentCourseHistoryRoute,
   StudentSubmitRoute,
 } from './pages/student/StudentPortal.jsx';
 import { StudentSubmitHubPage } from './pages/student/StudentSubmitHubPage.jsx';
@@ -119,6 +120,7 @@ export default function App() {
         <Route path="learn" element={<StudentLearnRoute />} />
         <Route path="project" element={<StudentProjectRoute />} />
         <Route path="lessons" element={<StudentLessonsReviewRoute />} />
+        <Route path="history/:courseIndex" element={<StudentCourseHistoryRoute />} />
         <Route path="submit" element={<StudentSubmitRoute />} />
       </Route>
 

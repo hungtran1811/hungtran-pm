@@ -28,8 +28,6 @@ import { ALL_CLASSES_VALUE, buildClassesByCode, resolveScopedClasses } from '../
 import { invalidateAdminSnapshots } from '../../lib/adminPanelData.js';
 import { subscribeManyByClass } from '../../lib/multiClassSubscribe.js';
 import { formatDateTime, getErrorMessage } from '../../lib/firestore.js';
-import { fetchPinBoard } from '../../services/studentGate.service.js';
-import { AdminPinEditor } from '../../ui/components/AdminPinEditor.jsx';
 import {
   canReviewStudentProjectName,
   classUsesProjectNames,
@@ -58,37 +56,9 @@ function readClassFromParams(params) {
   return value;
 }
 
-function pinMapsEqual(left, right) {
-  const leftKeys = Object.keys(left);
-  const rightKeys = Object.keys(right);
-  if (leftKeys.length !== rightKeys.length) return false;
-  return leftKeys.every((key) => {
-    const a = left[key];
-    const b = right[key];
-    return a?.status === b?.status
-      && a?.hasCredential === b?.hasCredential
-      && a?.pin === b?.pin;
-  });
-}
-
-function studentColumns({ showClass, showPin }) {
-  if (showPin && showClass) return { name: 3, pin: 2, project: 1, status: 2, progress: 2, actions: 2 };
-  if (showPin) return { name: 2, pin: 2, project: 2, status: 2, progress: 2, actions: 2 };
+function studentColumns({ showClass }) {
   if (showClass) return { name: 4, project: 2, status: 2, progress: 2, actions: 2 };
   return { name: 3, project: 3, status: 2, progress: 2, actions: 2 };
-}
-
-function pinMapFromBoard(board) {
-  if (!board || board.enabled === false) return {};
-  const map = {};
-  for (const row of board.rows || []) {
-    map[row.studentId] = {
-      hasCredential: Boolean(row.hasCredential),
-      status: row.status || '',
-      pin: row.pin || '',
-    };
-  }
-  return map;
 }
 
 function FilterChip({ active, onClick, children }) {
@@ -122,9 +92,6 @@ export function StudentsPage() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [historyTarget, setHistoryTarget] = useState(null);
-  const [pinByStudent, setPinByStudent] = useState({});
-  const [pinEnabled, setPinEnabled] = useState(false);
-  const [pinReload, setPinReload] = useState(0);
   const [showArchived, setShowArchived] = useState(false);
   const [programs, setPrograms] = useState([]);
   const reviewOnly = searchParams.get('review') === '1';
@@ -151,33 +118,6 @@ export function StudentsPage() {
     },
     [setSearchParams],
   );
-
-  const refreshPins = useCallback(() => setPinReload((value) => value + 1), []);
-
-  useEffect(() => {
-    const code = selectedClass && selectedClass !== ALL_CLASSES_VALUE ? selectedClass : '';
-    if (!code) {
-      setPinByStudent({});
-      setPinEnabled(false);
-      return undefined;
-    }
-    let cancelled = false;
-    fetchPinBoard(code)
-      .then((board) => {
-        if (cancelled) return;
-        setPinEnabled(board?.enabled === true);
-        const next = pinMapFromBoard(board);
-        setPinByStudent((current) => (pinMapsEqual(current, next) ? current : next));
-      })
-      .catch((error) => {
-        if (cancelled) return;
-        toast.error(getErrorMessage(error));
-      });
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedClass, pinReload]);
 
   const handleClassChange = useCallback(
     (code) => {
@@ -371,7 +311,7 @@ export function StudentsPage() {
             />
           ) : (
             <div className="card overflow-hidden">
-              <StudentTableHead showClass={isAllClasses} showPin={pinEnabled} />
+              <StudentTableHead showClass={isAllClasses} />
               <div className="divide-y divide-slate-100 dark:divide-slate-800">
                 {filtered.map((s) => (
                   <StudentRow
@@ -382,9 +322,6 @@ export function StudentsPage() {
                     onEdit={() => { setEditing(s); setShowForm(true); }}
                     onDelete={() => setDeleteTarget(s)}
                     onView={() => setHistoryTarget(s)}
-                    pinInfo={pinByStudent[s.id]}
-                    showPin={pinEnabled}
-                    onPinsChanged={refreshPins}
                   />
                 ))}
               </div>
@@ -413,7 +350,7 @@ export function StudentsPage() {
       />
 
       {historyTarget && (
-        <StudentHistoryModal student={historyTarget} onClose={() => setHistoryTarget(null)} onPinChanged={refreshPins} />
+        <StudentHistoryModal student={historyTarget} onClose={() => setHistoryTarget(null)} />
       )}
     </AppShell>
   );
@@ -480,12 +417,11 @@ const COLUMN_SPAN = {
   4: 'md:col-span-4',
 };
 
-function StudentTableHead({ showClass, showPin }) {
-  const columns = studentColumns({ showClass, showPin });
+function StudentTableHead({ showClass }) {
+  const columns = studentColumns({ showClass });
   return (
     <div className="hidden grid-cols-12 gap-3 border-b border-slate-100 bg-slate-50 px-5 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500 md:grid dark:border-slate-800 dark:bg-slate-800/40">
       <span className={COLUMN_SPAN[columns.name]}>Học sinh</span>
-      {showPin ? <span className={`${COLUMN_SPAN[columns.pin]} text-center`}>PIN</span> : null}
       <span className={COLUMN_SPAN[columns.project]}>Dự án</span>
       <span className={COLUMN_SPAN[columns.status]}>Trạng thái</span>
       <span className={COLUMN_SPAN[columns.progress]}>Tiến độ</span>
@@ -494,7 +430,7 @@ function StudentTableHead({ showClass, showPin }) {
   );
 }
 
-function StudentRow({ student, showClass, showPin = false, studentClassDoc, onEdit, onDelete, onView, pinInfo, onPinsChanged }) {
+function StudentRow({ student, showClass, studentClassDoc, onEdit, onDelete, onView }) {
   const usesProjectNames = classUsesProjectNames(studentClassDoc);
   const hasProposal = hasViewableProjectProposal(student);
   const canReview = canReviewStudentProjectName(student, studentClassDoc);
@@ -556,7 +492,7 @@ function StudentRow({ student, showClass, showPin = false, studentClassDoc, onEd
     return <span className="text-slate-400">{usesProjectNames ? 'Chưa gửi' : '—'}</span>;
   };
 
-  const columns = studentColumns({ showClass, showPin });
+  const columns = studentColumns({ showClass });
 
   return (
     <div className="grid grid-cols-1 gap-2 px-5 py-3 md:grid-cols-12 md:items-center md:gap-3">
@@ -579,19 +515,6 @@ function StudentRow({ student, showClass, showPin = false, studentClassDoc, onEd
         </div>
         <div className="mt-1 text-xs text-slate-400 md:hidden">{projectCell()}</div>
       </div>
-      {showPin ? (
-        <div className={`${COLUMN_SPAN[columns.pin]} flex justify-center`}>
-          <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400 md:hidden">PIN</p>
-          <AdminPinEditor
-            studentId={student.id}
-            studentName={student.fullName}
-            pin={pinInfo?.pin || ''}
-            hasCredential={Boolean(pinInfo?.hasCredential)}
-            status={pinInfo?.status || ''}
-            onChanged={onPinsChanged}
-          />
-        </div>
-      ) : null}
       <div className={`hidden min-w-0 text-sm md:block ${COLUMN_SPAN[columns.project]}`}>
         {projectCell()}
       </div>

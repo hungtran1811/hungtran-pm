@@ -383,6 +383,10 @@
     @apply max-w-full rounded-[17px] border border-line bg-white shadow-[0_12px_32px_rgba(28,32,78,0.045)] dark:border-slate-800 dark:bg-slate-900 dark:shadow-none;
   }
 
+  .surface-hover {
+    @apply transition duration-200 motion-safe:hover:-translate-y-0.5 motion-safe:hover:border-brand-300 motion-safe:hover:shadow-[0_16px_36px_rgba(28,32,78,0.09)] dark:motion-safe:hover:border-brand-400/50;
+  }
+
   .card-prose {
     @apply min-w-0 break-words [overflow-wrap:anywhere];
   }

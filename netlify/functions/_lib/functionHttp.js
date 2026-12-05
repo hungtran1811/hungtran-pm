@@ -4,7 +4,7 @@ import { clientIp, json, parseJsonBody, preflight } from './http.js';
 import { checkRateLimit } from './rateLimit.js';
 import { logFunctionError } from './functionLog.js';
 
-export function pinHandler(name, action, { admin = false, max = 30 } = {}) {
+export function functionHandler(name, action, { admin = false, max = 30 } = {}) {
   return async function handler(event) {
     const early = preflight(event);
     if (early) return early;
@@ -30,10 +30,7 @@ export function pinHandler(name, action, { admin = false, max = 30 } = {}) {
       if (!result?.ok) return json(result?.status || 400, { error: result?.error || 'Không xử lý được yêu cầu.' });
       return json(200, result.body || { ok: true });
     } catch (error) {
-      logFunctionError(name, error?.code || 'PIN_FAILED', error?.code === 'PIN_PEPPER_MISSING' ? error : new Error(name));
-      if (error?.code === 'PIN_PEPPER_MISSING') {
-        return json(500, { error: 'Máy chủ chưa cấu hình PIN.' });
-      }
+      logFunctionError(name, error?.code || 'FUNCTION_FAILED', new Error(name));
       return json(500, { error: 'Không xử lý được yêu cầu.' });
     }
   };

@@ -11,19 +11,7 @@ import { handler as getLessonHtml } from '../netlify/functions/drive-get-lesson-
 import { handler as deleteLessonHtml } from '../netlify/functions/drive-delete-lesson-html.js';
 import { handler as classResolve } from '../netlify/functions/class-resolve.js';
 import { handler as classRoster } from '../netlify/functions/class-roster.js';
-import { handler as pinGate } from '../netlify/functions/pin-gate.js';
-import { handler as pinClaim } from '../netlify/functions/pin-claim.js';
-import { handler as pinVerify } from '../netlify/functions/pin-verify.js';
-import { handler as pinResetRequest } from '../netlify/functions/pin-reset-request.js';
-import { handler as pinResetApprove } from '../netlify/functions/pin-reset-approve.js';
-import { handler as pinResetSet } from '../netlify/functions/pin-reset-set.js';
-import { handler as pinLock } from '../netlify/functions/pin-lock.js';
-import { handler as pinStatus } from '../netlify/functions/pin-status.js';
-import { handler as pinAdminSet } from '../netlify/functions/pin-admin-set.js';
 import { handler as classAccessAudit } from '../netlify/functions/class-access-audit.js';
-import { handler as upLevel } from '../netlify/functions/up-level.js';
-import { handler as archiveClassLessons } from '../netlify/functions/archive-class-lessons.js';
-import { handler as archiveClassLesson } from '../netlify/functions/archive-class-lesson.js';
 
 const handlers = new Map([
   ['/drive-create-upload-session', createUploadSession],
@@ -48,34 +36,10 @@ const handlers = new Map([
   ['/.netlify/functions/drive-delete-lesson-html', deleteLessonHtml],
   ['/class-resolve', classResolve],
   ['/class-roster', classRoster],
-  ['/pin-gate', pinGate],
-  ['/pin-claim', pinClaim],
-  ['/pin-verify', pinVerify],
-  ['/pin-reset-request', pinResetRequest],
-  ['/pin-reset-approve', pinResetApprove],
-  ['/pin-reset-set', pinResetSet],
-  ['/pin-lock', pinLock],
-  ['/pin-status', pinStatus],
-  ['/pin-admin-set', pinAdminSet],
   ['/class-access-audit', classAccessAudit],
-  ['/up-level', upLevel],
-  ['/archive-class-lessons', archiveClassLessons],
-  ['/archive-class-lesson', archiveClassLesson],
   ['/.netlify/functions/class-resolve', classResolve],
   ['/.netlify/functions/class-roster', classRoster],
-  ['/.netlify/functions/pin-gate', pinGate],
-  ['/.netlify/functions/pin-claim', pinClaim],
-  ['/.netlify/functions/pin-verify', pinVerify],
-  ['/.netlify/functions/pin-reset-request', pinResetRequest],
-  ['/.netlify/functions/pin-reset-approve', pinResetApprove],
-  ['/.netlify/functions/pin-reset-set', pinResetSet],
-  ['/.netlify/functions/pin-lock', pinLock],
-  ['/.netlify/functions/pin-status', pinStatus],
-  ['/.netlify/functions/pin-admin-set', pinAdminSet],
   ['/.netlify/functions/class-access-audit', classAccessAudit],
-  ['/.netlify/functions/up-level', upLevel],
-  ['/.netlify/functions/archive-class-lessons', archiveClassLessons],
-  ['/.netlify/functions/archive-class-lesson', archiveClassLesson],
 ]);
 
 const port = Number(process.env.FUNCTIONS_PORT || 8888);

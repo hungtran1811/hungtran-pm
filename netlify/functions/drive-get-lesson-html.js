@@ -7,10 +7,13 @@ import { getAdminDb } from './_lib/firebaseAdmin.js';
 import { clientIp, json, parseJsonBody, preflight } from './_lib/http.js';
 import { checkRateLimit, DRIVE_LIMITS } from './_lib/rateLimit.js';
 import { functionErrorCode, logFunctionError } from './_lib/functionLog.js';
+import { requireAppCheck } from './_lib/appCheck.js';
 
 export async function handler(event) {
   const early = preflight(event);
   if (early) return early;
+  const appCheck = await requireAppCheck(event);
+  if (!appCheck.ok) return json(appCheck.status || 401, { error: appCheck.error });
 
   let body;
   try {

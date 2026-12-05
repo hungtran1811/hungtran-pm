@@ -1,7 +1,7 @@
-import { pinHandler } from './_lib/pinHttp.js';
-import { recordAccessCodeAudit } from './_lib/pinStore.js';
+import { functionHandler } from './_lib/functionHttp.js';
+import { recordAccessCodeAudit } from './_lib/accessAudit.js';
 
-export const handler = pinHandler(
+export const handler = functionHandler(
   'class-access-audit',
   (db, body) =>
     recordAccessCodeAudit(db, {

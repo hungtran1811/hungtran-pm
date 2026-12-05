@@ -17,7 +17,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   PencilLine,
-  PlayCircle,
   ZoomIn,
   ChevronUp,
 } from 'lucide-react';
@@ -120,14 +119,6 @@ function LessonHtmlLoadError({ message, onRetry }) {
   );
 }
 
-function loadLastLessonId(classCode, studentId) {
-  try {
-    return localStorage.getItem(lastLessonStorageKey(classCode, studentId)) || null;
-  } catch {
-    return null;
-  }
-}
-
 function saveLastLessonId(classCode, studentId, lessonId) {
   try {
     localStorage.setItem(lastLessonStorageKey(classCode, studentId), lessonId);
@@ -136,14 +127,9 @@ function saveLastLessonId(classCode, studentId, lessonId) {
   }
 }
 
-function resolveResumeIndex(lessons, classDoc, classCode, studentId) {
-  const lastId = loadLastLessonId(classCode, studentId);
-  if (lastId) {
-    const idx = lessons.findIndex((l) => l.id === lastId);
-    if (idx >= 0) return idx;
-  }
+function currentLessonIndex(lessons, classDoc) {
   const currentSession = Number(classDoc.curriculumCurrentSession || 0);
-  const sessionIdx = lessons.findIndex((l) => Number(l.sessionNumber) === currentSession);
+  const sessionIdx = lessons.findIndex((lesson) => Number(lesson.sessionNumber) === currentSession);
   if (sessionIdx >= 0) return sessionIdx;
   return lessons.length > 0 ? lessons.length - 1 : null;
 }
@@ -207,6 +193,8 @@ export function LessonsView({
   onExitReader,
   onFeedbackSubmitted,
   onActiveSessionChange,
+  readOnly = false,
+  maxSession = 0,
 }) {
   const [activeIndex, setActiveIndex] = useState(null);
   const [readIds, setReadIds] = useState(() => loadReadIds(classDoc.classCode, student.id));
@@ -216,11 +204,11 @@ export function LessonsView({
 
   const lessons = useMemo(() => {
     if (!program) return [];
-    const sessionCap = unlockedLessonSessionCap(classDoc);
+    const sessionCap = readOnly ? Number(maxSession) || 0 : unlockedLessonSessionCap(classDoc);
     return program.lessons
       .filter((l) => !l.archived && Number(l.sessionNumber) <= sessionCap)
       .sort((a, b) => Number(a.sessionNumber) - Number(b.sessionNumber));
-  }, [program, classDoc]);
+  }, [program, classDoc, readOnly, maxSession]);
 
   const lockedSessions = useMemo(
     () => lockedSessionNumbers(classDoc, program),
@@ -274,13 +262,12 @@ export function LessonsView({
   const openLesson = (index) => {
     setActiveIndex(index);
     const lesson = lessons[index];
-    if (lesson) {
-      markRead(lesson.id);
-      saveLastLessonId(classDoc.classCode, student.id, lesson.id);
-      recordLessonOpened(student.id, classDoc.classCode, lesson.id, lesson.sessionNumber).catch(
-        () => {},
-      );
-    }
+    if (!lesson || readOnly) return;
+    markRead(lesson.id);
+    saveLastLessonId(classDoc.classCode, student.id, lesson.id);
+    recordLessonOpened(student.id, classDoc.classCode, lesson.id, lesson.sessionNumber).catch(
+      () => {},
+    );
   };
 
   const closeLesson = () => {
@@ -294,16 +281,16 @@ export function LessonsView({
   };
 
   const resumeIndex = useMemo(
-    () => resolveResumeIndex(lessons, classDoc, classDoc.classCode, student.id),
-    [lessons, classDoc, student.id],
+    () => currentLessonIndex(lessons, classDoc),
+    [lessons, classDoc],
   );
 
   useLayoutEffect(() => {
-    if (!autoOpenResume || didAutoOpenRef.current) return;
+    if (readOnly || !autoOpenResume || didAutoOpenRef.current) return;
     if (resumeIndex == null) return;
     didAutoOpenRef.current = true;
     openLesson(resumeIndex);
-  }, [autoOpenResume, resumeIndex]);
+  }, [autoOpenResume, readOnly, resumeIndex]);
 
   if (!program) {
     return <EmptyState icon={<BookOpen className="h-7 w-7" />} title="Chưa có chương trình học" />;
@@ -328,6 +315,7 @@ export function LessonsView({
         onBack={closeLesson}
         onSubmitted={(lessonId) => onFeedbackSubmitted?.(lessonId)}
         isFinalPhase={isFinalPhase}
+        readOnly={readOnly}
         showBack={showBack}
         backLabel={backLabel}
       />
@@ -342,92 +330,66 @@ export function LessonsView({
     );
   }
 
-  const readCount = lessons.filter((l) => readIds.has(l.id)).length;
-  const resumeLesson = resumeIndex !== null ? lessons[resumeIndex] : null;
+  const currentIndex = currentLessonIndex(lessons, classDoc);
+  const pastLessons = readOnly || currentIndex === null
+    ? lessons
+    : lessons.filter((_, index) => index !== currentIndex);
+  const readCount = pastLessons.filter((lesson) => readIds.has(lesson.id)).length;
 
   return (
     <div>
-      {!embedded && (
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-semibold text-slate-800 dark:text-slate-100">Bài giảng</h2>
-          </div>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold text-slate-800 dark:text-slate-100">
+          {readOnly ? 'Bài giảng đã học' : 'Bài đã học'}
+        </h2>
+        {pastLessons.length ? (
           <span className="shrink-0 rounded-full bg-brand-50 px-3 py-1 text-xs font-medium text-brand-600 dark:bg-brand-500/10 dark:text-brand-300">
-            {readCount}/{lessons.length}
+            {readCount}/{pastLessons.length}
           </span>
-        </div>
-      )}
-
-      {embedded && (
-        <div className="mb-4 flex items-center justify-end">
-          <span className="shrink-0 rounded-full bg-brand-50 px-3 py-1 text-xs font-medium text-brand-600 dark:bg-brand-500/10 dark:text-brand-300">
-            {readCount}/{lessons.length}
-          </span>
-        </div>
-      )}
-
-      {resumeLesson && (
-        <div
-          className={`student-sticky-below-header border-b border-slate-200/80 bg-slate-50/95 py-3 backdrop-blur dark:border-slate-800/80 dark:bg-slate-950/95 sm:static sm:rounded-xl sm:border sm:py-0 sm:backdrop-blur-none ${
-            embedded ? 'mt-0 -mx-1 px-1 sm:mx-0 sm:px-0' : '-mx-4 mt-4 px-4 sm:mx-0'
-          }`}
-        >
-          <Button
-            size="lg"
-            className="w-full min-h-12 shadow-sm sm:mt-4"
-            onClick={() => openLesson(resumeIndex)}
-          >
-            <PlayCircle className="h-5 w-5" />
-            Tiếp tục học — Buổi {resumeLesson.sessionNumber}
-          </Button>
-        </div>
-      )}
-
-      <div
-        className={embedded ? 'mt-4 grid gap-3 sm:grid-cols-2' : 'mt-4 grid gap-3 sm:grid-cols-2'}
-      >
-        {lessons.map((lesson, index) => {
-          const isRead = readIds.has(lesson.id);
-          const isSubmitted = submittedMap[lesson.id];
-          const thumb = lesson.bannerImageUrl || lesson.coverImageUrl;
-          return (
-            <button
-              key={lesson.id}
-              ref={(node) => {
-                if (node) lessonButtonRefs.current.set(lesson.id, node);
-                else lessonButtonRefs.current.delete(lesson.id);
-              }}
-              type="button"
-              onClick={() => openLesson(index)}
-              className="card group cursor-pointer overflow-hidden text-left transition hover:border-brand-400 hover:shadow-md motion-safe:hover:-translate-y-0.5 active:scale-[0.98]"
-            >
-              <div className="aspect-video w-full overflow-hidden bg-slate-100 dark:bg-slate-800">
-                {thumb ? (
-                  <img
-                    src={thumb}
-                    alt=""
-                    className="h-full w-full object-cover transition group-hover:scale-[1.02]"
-                  />
-                ) : (
-                  <div className="flex h-full items-center justify-center text-brand-400">
-                    <BookOpen className="h-10 w-10" />
-                  </div>
-                )}
-              </div>
-              <div className="p-4">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <Badge tone="brand">Buổi {lesson.sessionNumber}</Badge>
-                  {isSubmitted && <Badge tone="green">Đã phản hồi</Badge>}
-                  {isRead && !isSubmitted && <Badge tone="slate">Đã đọc</Badge>}
-                </div>
-                <h3 className="mt-2 line-clamp-2 font-semibold text-slate-800 dark:text-slate-100">
-                  {lesson.title || `Buổi ${lesson.sessionNumber}`}
-                </h3>
-              </div>
-            </button>
-          );
-        })}
+        ) : null}
       </div>
+      {currentIndex !== null && !readOnly ? (
+        <button
+          type="button"
+          onClick={() => openLesson(currentIndex)}
+          className="mt-3 text-sm font-medium text-brand-700 hover:underline dark:text-brand-300"
+        >
+          Về buổi hiện tại
+        </button>
+      ) : null}
+      {pastLessons.length ? (
+        <ul className="mt-3 divide-y divide-slate-200 rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+          {pastLessons.map((lesson) => {
+            const index = lessons.findIndex((item) => item.id === lesson.id);
+            const isRead = readIds.has(lesson.id);
+            const isSubmitted = submittedMap[lesson.id];
+            return (
+              <li key={lesson.id}>
+                <button
+                  ref={(node) => {
+                    if (node) lessonButtonRefs.current.set(lesson.id, node);
+                    else lessonButtonRefs.current.delete(lesson.id);
+                  }}
+                  type="button"
+                  onClick={() => openLesson(index)}
+                  className="flex min-h-12 w-full items-center gap-3 px-3 py-2 text-left transition hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                >
+                  <span className="w-8 shrink-0 text-sm font-semibold tabular-nums text-brand-700 dark:text-brand-300">
+                    {lesson.sessionNumber}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate font-medium text-slate-800 dark:text-slate-100">
+                    {lesson.title || `Buổi ${lesson.sessionNumber}`}
+                  </span>
+                  {isSubmitted ? <Badge tone="green">Đã phản hồi</Badge> : null}
+                  {isRead && !isSubmitted ? <Badge tone="slate">Đã đọc</Badge> : null}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="mt-4 text-sm text-slate-500">Chưa có bài cũ. Buổi hiện tại đang mở.</p>
+      )}
     </div>
   );
 }
@@ -604,14 +566,14 @@ function LessonSessionRail({
 
   return (
     <aside
-      className={`hidden xl:sticky xl:top-[calc(var(--student-header-height)+1rem)] xl:z-20 xl:block xl:self-start ${
+      className={`hidden xl:block xl:self-start ${
         collapsed ? 'xl:w-[4.25rem]' : 'xl:w-[13.5rem]'
       }`}
       aria-label="Điều hướng buổi học"
     >
       <div
         ref={scrollerRef}
-        className="max-h-[calc(100dvh-var(--student-header-height)-2rem)] overflow-y-auto rounded-2xl border border-slate-200 bg-white/90 p-2 shadow-sm backdrop-blur dark:border-slate-800 dark:bg-slate-900/90"
+        className="rounded-2xl border border-slate-200 bg-white/90 p-2 shadow-sm backdrop-blur dark:border-slate-800 dark:bg-slate-900/90"
       >
         <div
           className={`mb-2 flex items-center ${collapsed ? 'justify-center' : 'justify-between gap-2 px-1'}`}
@@ -687,6 +649,7 @@ function LessonDetail({
   onBack,
   onSubmitted,
   isFinalPhase = false,
+  readOnly = false,
   showBack = true,
   backLabel = 'Danh sách',
 }) {
@@ -971,7 +934,10 @@ function LessonDetail({
               {!focusMode && (
               <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-3 dark:border-slate-700 sm:px-6 sm:py-4 lg:px-8">
                 <div className="min-w-0">
-                  <Badge tone="brand">Buổi {displayLesson.sessionNumber}</Badge>
+                  <span className="inline-flex flex-wrap gap-2">
+                    <Badge tone="brand">Buổi {displayLesson.sessionNumber}</Badge>
+                    {readOnly ? <Badge tone="slate">Chỉ xem</Badge> : null}
+                  </span>
                   <h1 className="mt-1.5 text-lg font-bold text-slate-800 dark:text-slate-50 sm:text-2xl lg:text-3xl">
                     {displayLesson.title || `Buổi ${displayLesson.sessionNumber}`}
                   </h1>
@@ -1166,7 +1132,7 @@ function LessonDetail({
             </div>
           )}
 
-          {FEATURE_KNOWLEDGE_FEEDBACK_ENABLED && !isFinalPhase && (
+          {FEATURE_KNOWLEDGE_FEEDBACK_ENABLED && !isFinalPhase && !readOnly && (
             <FeedbackForm
               lesson={displayLesson}
               classDoc={classDoc}

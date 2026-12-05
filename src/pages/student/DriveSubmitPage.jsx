@@ -4,6 +4,7 @@ import { Button } from '../../ui/components/Button.jsx';
 import { Field, Select } from '../../ui/components/Field.jsx';
 import { useToast } from '../../ui/components/Toast.jsx';
 import { listMyDriveSubmissions, submitDriveFiles } from '../../services/driveSubmission.service.js';
+import { filterRecordsByCourse } from '../../lib/courseHistory.js';
 import { upsertStudentSubmissionNote } from '../../lib/submissionStudentNotes.js';
 import { lessonKeysEqual } from '../../lib/submissionFileName.js';
 import { validateSubmissionFiles } from '../../lib/submissionValidate.js';
@@ -54,13 +55,13 @@ export function DriveSubmitPage({
       studentName: student.fullName,
     })
       .then((rows) => {
-        setNotes(rows);
+        setNotes(filterRecordsByCourse(rows, classDoc, 'current', (row) => row.submittedAt));
         setNotesError('');
       })
       .catch((err) => {
         setNotesError(err?.message || 'Không tải được bài đã nộp.');
       });
-  }, [classCode, student?.id, student?.fullName]);
+  }, [classCode, classDoc, student?.id, student?.fullName]);
 
   useEffect(() => {
     loadNotes();

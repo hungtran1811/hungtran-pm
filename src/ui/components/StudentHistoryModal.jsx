@@ -13,9 +13,6 @@ import { listKnowledgeReportsByStudent } from '../../services/knowledgeReports.s
 import { listCodeSubmissionsByStudent } from '../../services/codeSubmissions.service.js';
 import { formatDateTime, getErrorMessage } from '../../lib/firestore.js';
 import { formatLessonKey } from '../../lib/submissionFileName.js';
-import { fetchPinStatus, lockStudentPin } from '../../services/studentGate.service.js';
-import { AdminPinEditor } from './AdminPinEditor.jsx';
-import { Button } from './Button.jsx';
 import {
   FEATURE_CODE_UPLOAD_ENABLED,
   FEATURE_KNOWLEDGE_FEEDBACK_ENABLED,
@@ -27,14 +24,12 @@ const UNDERSTANDING_LABELS = UNDERSTANDING_LEVELS.reduce((acc, item) => {
   return acc;
 }, {});
 
-export function StudentHistoryModal({ student, onClose, onPinChanged, feedbackOnly = false }) {
+export function StudentHistoryModal({ student, onClose, feedbackOnly = false }) {
   const toast = useToast();
   const [loading, setLoading] = useState(true);
   const [reports, setReports] = useState([]);
   const [feedbacks, setFeedbacks] = useState([]);
   const [codeSubmissions, setCodeSubmissions] = useState([]);
-  const [pinStatus, setPinStatus] = useState(null);
-  const [pinBusy, setPinBusy] = useState(false);
 
   const loadFeedback = FEATURE_KNOWLEDGE_FEEDBACK_ENABLED;
   const loadReports = FEATURE_PROGRESS_REPORTS_ENABLED && !feedbackOnly;
@@ -67,25 +62,6 @@ export function StudentHistoryModal({ student, onClose, onPinChanged, feedbackOn
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [student.id, student.classId, student.classCode, loadFeedback, loadReports, loadCode]);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetchPinStatus(student.id)
-      .then((result) => {
-        if (!cancelled) setPinStatus(result?.enabled ? result : null);
-      })
-      .catch(() => {
-        if (!cancelled) setPinStatus(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [student.id]);
-
-  const refreshPin = async () => {
-    const result = await fetchPinStatus(student.id);
-    setPinStatus(result?.enabled ? result : null);
-  };
 
   const classReports = useMemo(() => {
     const code = student.classId || student.classCode;
@@ -132,11 +108,6 @@ export function StudentHistoryModal({ student, onClose, onPinChanged, feedbackOn
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Hồ sơ</p>
             <div className="mt-1 flex flex-wrap items-center gap-2">
               <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">{student.fullName}</h3>
-              {pinStatus ? (
-                <span className="text-sm text-slate-500">
-                  {pinStatus.status || (pinStatus.hasCredential ? 'Đang dùng' : 'Chưa tạo')}
-                </span>
-              ) : null}
             </div>
             <p className="text-sm text-slate-500">{classCode}</p>
             <p className="mt-3 text-sm font-medium text-slate-800 dark:text-slate-100">
@@ -160,48 +131,6 @@ export function StudentHistoryModal({ student, onClose, onPinChanged, feedbackOn
             ) : (
               <p className="mt-3 text-sm text-slate-500">Chưa có báo cáo trong lớp này.</p>
             )}
-            {pinStatus ? (
-              <div className="mt-4 border-t border-slate-200 pt-3 dark:border-slate-700">
-                <div className="flex flex-wrap items-center gap-3">
-                  <AdminPinEditor
-                    studentId={student.id}
-                    studentName={student.fullName}
-                    pin={pinStatus.pin || ''}
-                    hasCredential={Boolean(pinStatus.hasCredential)}
-                    status={pinStatus.status || ''}
-                    onChanged={async () => {
-                      await refreshPin();
-                      onPinChanged?.();
-                    }}
-                  />
-                  <span className="text-sm text-slate-500">{pinStatus.status}</span>
-                </div>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {pinStatus.status !== 'Chưa tạo' && pinStatus.status !== 'Tạm khóa' ? (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      loading={pinBusy}
-                      onClick={async () => {
-                        setPinBusy(true);
-                        try {
-                          await lockStudentPin(student.id);
-                          await refreshPin();
-                          onPinChanged?.();
-                          toast.success('Đã khóa PIN.');
-                        } catch (pinError) {
-                          toast.error(getErrorMessage(pinError));
-                        } finally {
-                          setPinBusy(false);
-                        }
-                      }}
-                    >
-                      Khóa PIN
-                    </Button>
-                  ) : null}
-                </div>
-              </div>
-            ) : null}
           </section>
         ) : null}
         {statCols > 0 && (

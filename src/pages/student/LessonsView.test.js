@@ -170,7 +170,7 @@ describe('LessonsView reading workspace', () => {
     };
 
     await renderLessonsView({ program: legacyProgram });
-    await act(async () => findButton('HTML cơ bản').click());
+    await act(async () => findButton('Về buổi hiện tại').click());
     await act(async () => findButton('Chế độ tập trung').click());
 
     const dialog = container.querySelector('[role="dialog"]');
@@ -211,7 +211,7 @@ describe('LessonsView reading workspace', () => {
     };
 
     await renderLessonsView({ program: withFiles });
-    await act(async () => findButton('HTML cơ bản').click());
+    await act(async () => findButton('Về buổi hiện tại').click());
 
     expect(container.querySelector('[aria-label="Tài nguyên buổi 1"]')).not.toBeNull();
     const link = container.querySelector('a[href*="uc?export=download"]');
@@ -251,7 +251,7 @@ describe('LessonsView reading workspace', () => {
         ],
       },
     });
-    await act(async () => findButton('HTML cơ bản').click());
+    await act(async () => findButton('Về buổi hiện tại').click());
     await act(async () => {
       await Promise.resolve();
     });
@@ -297,7 +297,7 @@ describe('LessonsView reading workspace', () => {
         ],
       },
     });
-    await act(async () => findButton('HTML cơ bản').click());
+    await act(async () => findButton('Về buổi hiện tại').click());
     await act(async () => {
       await Promise.resolve();
     });
@@ -339,7 +339,7 @@ describe('LessonsView reading workspace', () => {
         lessons: [{ id: 'lesson-1', sessionNumber: 1, title: 'HTML cơ bản', _slim: true }],
       },
     });
-    await act(async () => findButton('HTML cơ bản').click());
+    await act(async () => findButton('Về buổi hiện tại').click());
     await act(async () => {
       await Promise.resolve();
     });
@@ -430,8 +430,10 @@ describe('LessonsView auto-open resume', () => {
     await act(async () => findButton('Danh sách').click());
 
     expect(onActiveSessionChange).toHaveBeenLastCalledWith(null);
-    expect(findButton('Tiếp tục học — Buổi 2')).not.toBeUndefined();
+    expect(findButton('Về buổi hiện tại')).not.toBeUndefined();
     expect(findButton('HTML cơ bản')).not.toBeUndefined();
+    expect(findButton('CSS cơ bản')).toBeUndefined();
+    expect(container.querySelector('h2')?.textContent).toBe('Bài đã học');
     expect(container.querySelector('aside[aria-label="Điều hướng buổi học"]')).toBeNull();
   });
 
@@ -439,9 +441,9 @@ describe('LessonsView auto-open resume', () => {
     await renderLessonsView({ autoOpenResume: true, hideLessonList: true, showBack: false });
 
     expect(container.querySelector('h1')?.textContent).toContain('CSS cơ bản');
-    expect(findButton('Tiếp tục học — Buổi 2')).toBeUndefined();
+    expect(findButton('Về buổi hiện tại')).toBeUndefined();
     expect(findButton('Danh sách')).toBeUndefined();
-    expect(container.querySelector('h2')?.textContent).not.toBe('Bài giảng');
+    expect(container.querySelector('h2')?.textContent).not.toBe('Bài đã học');
   });
 
   it('exits to the parent workspace instead of the lesson grid', async () => {
@@ -456,7 +458,7 @@ describe('LessonsView auto-open resume', () => {
     await act(async () => findButton('Về dự án').click());
 
     expect(onExitReader).toHaveBeenCalledTimes(1);
-    expect(findButton('Tiếp tục học — Buổi 2')).toBeUndefined();
+    expect(findButton('Về buổi hiện tại')).toBeUndefined();
     expect(container.querySelector('h1')?.textContent).toContain('CSS cơ bản');
   });
 });

@@ -13,6 +13,16 @@ export function normalizeClassLookupInput(value) {
     .trim();
 }
 
+/** Giữ nguyên chữ hoa thường của mã lớp đã lưu. */
+export function preserveClassCode(value) {
+  return String(value ?? '')
+    .normalize('NFKC')
+    .trim()
+    .replace(/\s*-\s*/g, '-')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export function classCodeSegments(classCode) {
   return normalizeClassLookupInput(classCode)
     .split('-')

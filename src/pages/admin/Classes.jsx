@@ -21,9 +21,12 @@ import {
   CURRICULUM_PHASE_LABELS,
 } from '../../constants/index.js';
 import {
+  addStudiedCourse,
   createClass,
   deleteClass,
   isArchivedClassStatus,
+  removeStudiedCourse,
+  setClassCurrentSession,
   setClassStatus,
   subscribeClasses,
   updateClass,
@@ -43,8 +46,6 @@ import {
   findActiveAliasConflicts,
   suggestStudentAccessCode,
 } from '../../lib/classAccessCode.js';
-import { upLevelGate } from '../../lib/upLevel.js';
-import { UpLevelWizard } from './UpLevelWizard.jsx';
 import { auditClassAccessCode } from '../../services/studentGate.service.js';
 
 const STATUS_TONES = { active: 'green', completed: 'blue', archived: 'slate' };
@@ -255,7 +256,6 @@ export function ClassesPage() {
               key={cls.id}
               cls={cls}
               programs={programs}
-              classes={classes}
               avgUnderstanding={
                 FEATURE_KNOWLEDGE_FEEDBACK_ENABLED
                   ? averageUnderstanding(feedbacksByClass[cls.classCode] || [])
@@ -319,7 +319,9 @@ function TabButton({ active, onClick, children }) {
 
 function ClassDetailModal({ cls, program, onClose, onEdit, onDelete }) {
   const toast = useToast();
+  const [savingSession, setSavingSession] = useState(false);
   const sessions = classRoadmapSessions(cls, program);
+  const openedSession = Number(cls.curriculumCurrentSession) || 0;
   const lessonKey = defaultLessonKey(cls, program);
   const reportHref = lessonKey
     ? `/admin/reports?class=${encodeURIComponent(cls.classCode)}&lesson=${encodeURIComponent(lessonKey)}`
@@ -333,6 +335,23 @@ function ClassDetailModal({ cls, program, onClose, onEdit, onDelete }) {
       toast.success('Đã sao chép link lớp cho học sinh.');
     } catch {
       toast.error('Không sao chép được. Vui lòng thử lại.');
+    }
+  };
+
+  const openThroughSession = async (sessionNumber) => {
+    if (savingSession || sessionNumber === openedSession) return;
+    setSavingSession(true);
+    try {
+      await setClassCurrentSession(cls.classCode, sessionNumber);
+      toast.success(
+        sessionNumber <= 1
+          ? 'Học sinh vào thẳng buổi 1.'
+          : `Học sinh vào thẳng buổi ${sessionNumber}. Buổi 1–${sessionNumber - 1} nằm trong bài đã học.`,
+      );
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    } finally {
+      setSavingSession(false);
     }
   };
 
@@ -371,31 +390,41 @@ function ClassDetailModal({ cls, program, onClose, onEdit, onDelete }) {
         <p className="mt-2 text-sm text-slate-500">Đã chuyển sang {cls.nextClassCode}. Đường dẫn cũ vẫn là lớp này.</p>
       ) : null}
       {sessions.length ? (
-        <div className="mt-4 flex flex-wrap gap-1.5" aria-label="Lộ trình buổi">
-          {sessions.map((session) => (
-            <span
-              key={session.lessonKey}
-              className={`inline-flex h-9 min-w-9 items-center justify-center rounded-xl px-2 text-sm font-semibold tabular-nums ${
-                session.state === 'current'
-                  ? 'bg-brand-600 text-white'
-                  : session.state === 'opened'
-                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200'
-                    : 'bg-slate-100 text-slate-400 dark:bg-slate-800'
-              }`}
-              title={
-                session.state === 'current'
-                  ? 'Buổi hiện tại'
-                  : session.state === 'opened'
-                    ? 'Đã mở'
-                    : 'Chưa mở'
-              }
-            >
-              {session.sessionNumber}
-            </span>
-          ))}
+        <div className="mt-4">
+          <p className="text-sm font-medium text-slate-800 dark:text-slate-100">Bài đã mở cho học sinh</p>
+          <p className="mt-1 text-sm text-slate-500">
+            Bấm buổi cuối cùng lớp đã học. Buổi đó là bài mới, học sinh vào thẳng. Các buổi nhỏ hơn nằm trong danh sách bài đã học.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Chọn buổi đã mở">
+            {sessions.map((session) => (
+              <button
+                key={session.lessonKey}
+                type="button"
+                disabled={savingSession}
+                onClick={() => openThroughSession(session.sessionNumber)}
+                className={`inline-flex h-9 min-w-9 items-center justify-center rounded-xl px-2 text-sm font-semibold tabular-nums transition focus-visible:ring-2 focus-visible:ring-brand-500 ${
+                  session.state === 'current'
+                    ? 'bg-brand-600 text-white'
+                    : session.state === 'opened'
+                      ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-200'
+                      : 'bg-slate-100 text-slate-500 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
+                }`}
+                title={
+                  session.state === 'current'
+                    ? 'Buổi hiện tại'
+                    : session.state === 'opened'
+                      ? 'Đã mở'
+                      : 'Chưa mở'
+                }
+                aria-pressed={session.state === 'current'}
+              >
+                {session.sessionNumber}
+              </button>
+            ))}
+          </div>
         </div>
       ) : (
-        <p className="mt-4 text-sm text-slate-500">Chương trình này chưa có tổng số buổi.</p>
+        <p className="mt-4 text-sm text-slate-500">Gắn chương trình có số buổi rồi mới chọn bài đã mở.</p>
       )}
       <div className="mt-4">
         <Link to={reportHref}>
@@ -406,10 +435,109 @@ function ClassDetailModal({ cls, program, onClose, onEdit, onDelete }) {
   );
 }
 
+function StudiedCourseModal({ cls, programs, onClose }) {
+  const toast = useToast();
+  const [programId, setProgramId] = useState('');
+  const [sessionsTaught, setSessionsTaught] = useState('8');
+  const [saving, setSaving] = useState(false);
+  const [removing, setRemoving] = useState(-1);
+  const selected = programs.find((item) => item.id === programId) || null;
+
+  const addCourse = async () => {
+    if (!selected) {
+      toast.error('Hãy chọn khóa học.');
+      return;
+    }
+    setSaving(true);
+    try {
+      await addStudiedCourse(cls.classCode, { program: selected, sessionsTaught });
+      toast.success(`Đã thêm ${selected.name} vào khóa đã học.`);
+      setProgramId('');
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const removeCourse = async (index) => {
+    setRemoving(index);
+    try {
+      await removeStudiedCourse(cls.classCode, index);
+      toast.success('Đã gỡ khóa đã học.');
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    } finally {
+      setRemoving(-1);
+    }
+  };
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={`Khóa đã học · ${cls.classCode}`}
+      size="lg"
+      footer={(
+        <>
+          <Button variant="secondary" onClick={onClose}>Đóng</Button>
+          <Button onClick={addCourse} loading={saving}>Thêm khóa</Button>
+        </>
+      )}
+    >
+      <div className="space-y-4">
+        <p className="text-sm text-slate-600 dark:text-slate-300">
+          Khóa này hiện trên trang chủ của học sinh. Em bấm vào để xem lại bài giảng. Lớp đang học không bị đổi.
+        </p>
+        {cls.courseHistory?.length ? (
+          <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+            {cls.courseHistory.map((item, index) => (
+              <li key={`${item.programId}-${index}`} className="flex items-center gap-3 rounded-xl px-3 py-2 transition hover:bg-slate-50 dark:hover:bg-slate-800/70">
+                <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-800 dark:text-slate-100">
+                  {item.programName || 'Khóa cũ'}
+                  <span className="ml-2 font-normal text-slate-500">{item.sessionsTaught || 0} buổi</span>
+                </span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-red-600"
+                  loading={removing === index}
+                  onClick={() => removeCourse(index)}
+                >
+                  Gỡ
+                </Button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-slate-500">Chưa có khóa đã học.</p>
+        )}
+        <Field label="Khóa học">
+          <GroupedProgramSelect
+            programs={programs}
+            value={programId}
+            onChange={setProgramId}
+            includeEmpty
+            emptyLabel="— Chọn khóa —"
+          />
+        </Field>
+        <Field label="Số buổi đã học" hint={selected?.totalSessionCount ? `Chương trình có ${selected.totalSessionCount} buổi` : ''}>
+          <Input
+            type="number"
+            min="1"
+            max={selected?.totalSessionCount || 50}
+            value={sessionsTaught}
+            onChange={(event) => setSessionsTaught(event.target.value)}
+          />
+        </Field>
+      </div>
+    </Modal>
+  );
+}
+
 function ClassCard({
   cls,
   programs,
-  classes = [],
   avgUnderstanding,
   sessionAvgUnderstanding,
   onEdit,
@@ -418,20 +546,20 @@ function ClassCard({
   onRestore,
 }) {
   const archived = cls.status !== 'active';
-  const [upLevelOpen, setUpLevelOpen] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
+  const [studiedOpen, setStudiedOpen] = useState(false);
   const { understandingTone } = useSettings();
   const program = programs.find((p) => p.id === cls.curriculumProgramId);
-  const gate = upLevelGate(cls.curriculumCurrentSession, program?.totalSessionCount);
 
   return (
-    <div className="card flex flex-col p-5">
-      <button
-        type="button"
-        onClick={() => setDetailOpen(true)}
-        className="rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-        aria-label={`Chi tiết lớp ${cls.classCode}`}
-      >
+    <>
+      <div className="card surface-hover flex flex-col p-5">
+        <button
+          type="button"
+          onClick={() => setDetailOpen(true)}
+          className="rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+          aria-label={`Chi tiết lớp ${cls.classCode}`}
+        >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 className="truncate text-base font-semibold text-slate-800 dark:text-slate-100">
@@ -509,17 +637,21 @@ function ClassCard({
             {program?.name || cls.curriculumProgramId || '—'}
           </dd>
         </div>
+        <div className="flex justify-between gap-3">
+          <dt className="text-slate-400">Khóa đã học</dt>
+          <dd className="max-w-[11rem] truncate text-right text-sm font-medium text-slate-700 dark:text-slate-200">
+            {cls.courseHistory?.length
+              ? cls.courseHistory.map((item) => item.programName || 'Khóa cũ').join(', ')
+              : 'Chưa thêm'}
+          </dd>
+        </div>
       </dl>
       </button>
 
       <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
-        {!cls.nextClassCode ? (
-          <Button size="sm" onClick={() => setUpLevelOpen(true)}>
-            Up Level
-          </Button>
-        ) : (
-          <span className="inline-flex min-h-8 items-center text-xs text-slate-500">Đã sang {cls.nextClassCode}</span>
-        )}
+        <Button size="sm" onClick={() => setStudiedOpen(true)}>
+          Thêm khóa đã học
+        </Button>
         {archived ? (
           <Button size="sm" variant="ghost" className="text-green-600" onClick={onRestore}>
             Khôi phục
@@ -530,6 +662,7 @@ function ClassCard({
           </Button>
         )}
       </div>
+      </div>
       {detailOpen ? (
         <ClassDetailModal
           cls={cls}
@@ -539,17 +672,14 @@ function ClassCard({
           onDelete={onDelete}
         />
       ) : null}
-      {upLevelOpen ? (
-        <UpLevelWizard
+      {studiedOpen ? (
+        <StudiedCourseModal
           cls={cls}
-          program={program}
           programs={programs}
-          classes={classes}
-          requireOverride={!gate.ready}
-          onClose={() => setUpLevelOpen(false)}
+          onClose={() => setStudiedOpen(false)}
         />
       ) : null}
-    </div>
+    </>
   );
 }
 
@@ -562,7 +692,6 @@ function ClassFormModal({ initial, programs, classes = [], onClose, onSaved }) {
       ...EMPTY_FORM,
       ...(initial || {}),
       finalMode: initial?.finalMode === 'exam' ? 'exam' : 'project',
-      pinRequired: initial ? Boolean(initial.pinRequired) : true,
       studentAccessCode: initial?.studentAccessCode || suggestion.code,
     };
   });
@@ -739,18 +868,6 @@ function ClassFormModal({ initial, programs, classes = [], onClose, onSaved }) {
             Mã ngắn này đang trùng lớp {aliasConflicts.map((item) => item.classCode).join(', ')}. Học sinh sẽ phải nhập mã đầy đủ.
           </p>
         ) : null}
-        <label className="flex items-center gap-2.5 rounded-xl border border-slate-200 px-3.5 py-3 dark:border-slate-700">
-          <input
-            type="checkbox"
-            checked={Boolean(form.pinRequired)}
-            onChange={(e) => update('pinRequired', e.target.checked)}
-            className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
-          />
-          <span className="text-sm text-slate-700 dark:text-slate-200">
-            Yêu cầu PIN. Lớp đang chạy để tắt nếu học sinh vẫn vào bằng chọn tên.
-          </span>
-        </label>
-
         <label className="flex items-center gap-2.5 rounded-xl border border-slate-200 px-3.5 py-3 dark:border-slate-700">
           <input
             type="checkbox"

@@ -20,7 +20,6 @@ import { toStudentModel } from '../models/index.js';
 import { normalizeKey } from '../lib/firestore.js';
 import { validateProjectLinks } from '../lib/projectLinks.js';
 import { isLegacyUnapprovedProject, meaningfulProjectName } from '../lib/classFinalMode.js';
-import { overlayHistoricalState } from '../lib/upLevel.js';
 import { DEFAULT_STAGE, DEFAULT_STATUS } from '../constants/index.js';
 
 function studentsRef() {
@@ -39,41 +38,8 @@ export async function listActiveStudentsByClass(classCode) {
   return snapshot.docs.map(toStudentModel).sort((a, b) => a.fullName.localeCompare(b.fullName, 'vi'));
 }
 
-export async function listRosterForClass(classCode, { includeHistory = false } = {}) {
-  let enrollments;
-  try {
-    enrollments = await getDocs(
-      query(collection(appDb(), 'classEnrollments'), where('classCode', '==', classCode)),
-    );
-  } catch (error) {
-    if (error?.code === 'permission-denied') return listActiveStudentsByClass(classCode);
-    throw error;
-  }
-  if (enrollments.empty) return listActiveStudentsByClass(classCode);
-  const rows = enrollments.docs
-    .map((item) => ({ id: item.id, ...item.data() }))
-    .filter((row) => row.status === 'active' || (includeHistory && row.status === 'completed'));
-  const students = await Promise.all(
-    rows.map(async (row) => {
-      const snapshot = await getDoc(doc(appDb(), 'students', row.studentId));
-      if (!snapshot.exists()) return null;
-      const stateSnap = await getDoc(doc(appDb(), 'classStudentStates', row.id));
-      const model = overlayHistoricalState(
-        toStudentModel(snapshot),
-        stateSnap.exists() ? stateSnap.data() : null,
-      );
-      return { ...model, enrollmentStatus: row.status, classCode, classId: classCode };
-    }),
-  );
-  return students
-    .filter((student) => student?.active)
-    .sort((a, b) => a.fullName.localeCompare(b.fullName, 'vi'));
-}
-
-export async function loadOwnClassState(classCode, studentId) {
-  if (!classCode || !studentId) return null;
-  const snap = await getDoc(doc(appDb(), 'classStudentStates', `${classCode}__${studentId}`));
-  return snap.exists() ? snap.data() : null;
+export async function listRosterForClass(classCode) {
+  return listActiveStudentsByClass(classCode);
 }
 
 export async function listAllStudents(max = 500) {
@@ -138,78 +104,8 @@ export function subscribeActiveStudentsByClass(classCode, onData, onError) {
   );
 }
 
-export function subscribeRosterForClass(classCode, onData, onError, { includeHistory = true } = {}) {
-  if (!classCode) return () => {};
-  let currentStudents = [];
-  let enrolledStudents = [];
-  let currentReady = false;
-  let enrolledReady = false;
-  let enrollGeneration = 0;
-
-  const publish = () => {
-    if (!currentReady || !enrolledReady) return;
-    const byId = new Map();
-    for (const student of currentStudents) {
-      if (!student.active) continue;
-      byId.set(student.id, { ...student, enrollmentStatus: 'active', classCode, classId: classCode });
-    }
-    for (const student of enrolledStudents) {
-      if (!student?.active) continue;
-      if (student.enrollmentStatus === 'completed' && !includeHistory) continue;
-      if (!byId.has(student.id)) byId.set(student.id, student);
-    }
-    onData([...byId.values()].sort((a, b) => a.fullName.localeCompare(b.fullName, 'vi')));
-  };
-
-  const unsubscribeStudents = onSnapshot(
-    query(studentsRef(), where('classId', '==', classCode)),
-    (snapshot) => {
-      currentStudents = snapshot.docs.map(toStudentModel);
-      currentReady = true;
-      publish();
-    },
-    onError,
-  );
-
-  const unsubscribeEnrollments = onSnapshot(
-    query(collection(appDb(), 'classEnrollments'), where('classCode', '==', classCode)),
-    (snapshot) => {
-      const generation = ++enrollGeneration;
-      const rows = snapshot.docs
-        .map((item) => ({ id: item.id, ...item.data() }))
-        .filter((row) => row.status === 'active' || (includeHistory && row.status === 'completed'));
-      if (!rows.length) {
-        if (generation !== enrollGeneration) return;
-        enrolledStudents = [];
-        enrolledReady = true;
-        publish();
-        return;
-      }
-      Promise.all(rows.map(async (row) => {
-        const studentSnap = await getDoc(doc(appDb(), 'students', row.studentId));
-        if (!studentSnap.exists()) return null;
-        const stateSnap = await getDoc(doc(appDb(), 'classStudentStates', row.id));
-        const model = overlayHistoricalState(
-          toStudentModel(studentSnap),
-          stateSnap.exists() ? stateSnap.data() : null,
-        );
-        return { ...model, enrollmentStatus: row.status, classCode, classId: classCode };
-      }))
-        .then((list) => {
-          if (generation !== enrollGeneration) return;
-          enrolledStudents = list.filter(Boolean);
-          enrolledReady = true;
-          publish();
-        })
-        .catch(onError);
-    },
-    onError,
-  );
-
-  return () => {
-    unsubscribeStudents();
-    unsubscribeEnrollments();
-  };
+export function subscribeRosterForClass(classCode, onData, onError) {
+  return subscribeStudentsByClass(classCode, onData, onError);
 }
 
 export function subscribeStudent(studentId, onData, onError) {

@@ -85,69 +85,12 @@ service cloud.firestore {
         );
     }
 
-    function classRequiresPin(classId) {
-      return classId is string
-        && exists(/databases/$(database)/documents/classes/$(classId))
-        && classDoc(classId).data.get('pinRequired', false) == true;
-    }
-
-    function isPinnedStudent(studentId) {
-      return isSignedIn()
-        && studentId is string
-        && request.auth.token.studentId == studentId
-        && request.auth.token.credentialVersion is int
-        && exists(/databases/$(database)/documents/studentSessions/$(studentId))
-        && get(/databases/$(database)/documents/studentSessions/$(studentId)).data.credentialVersion
-          == request.auth.token.credentialVersion;
-    }
-
-    function pinAllows(studentId, classCode) {
-      return !classRequiresPin(classCode) || isPinnedStudent(studentId);
-    }
-
-    function enrollmentPath(classCode, studentId) {
-      return /databases/$(database)/documents/classEnrollments/$(classCode + '__' + studentId);
-    }
-
-    function hasClassEnrollment(classCode, studentId) {
-      return classCode is string
-        && studentId is string
-        && exists(enrollmentPath(classCode, studentId));
-    }
-
-    function enrollmentStatus(classCode, studentId) {
-      return get(enrollmentPath(classCode, studentId)).data.status;
-    }
-
-    function enrolledForRead(studentId, classCode) {
-      return hasClassEnrollment(classCode, studentId)
-        && exists(/databases/$(database)/documents/students/$(studentId))
-        && studentDoc(studentId).data.active == true
-        && (enrollmentStatus(classCode, studentId) == 'active'
-          || enrollmentStatus(classCode, studentId) == 'completed');
-    }
-
-    function enrolledForWrite(studentId, classCode) {
-      return hasClassEnrollment(classCode, studentId)
-        && exists(/databases/$(database)/documents/students/$(studentId))
-        && studentDoc(studentId).data.active == true
-        && enrollmentStatus(classCode, studentId) == 'active';
-    }
-
     function memberCanRead(studentId, classCode) {
-      return pinAllows(studentId, classCode) && (
-        enrolledForRead(studentId, classCode)
-        || (!hasClassEnrollment(classCode, studentId) && isActiveStudentInClass(studentId, classCode))
-      );
+      return isActiveStudentInClass(studentId, classCode);
     }
 
     function memberCanWrite(studentId, classCode) {
-      return pinAllows(studentId, classCode)
-        && isOpenClass(classCode)
-        && (
-          enrolledForWrite(studentId, classCode)
-          || (!hasClassEnrollment(classCode, studentId) && isActiveStudentInClass(studentId, classCode))
-        );
+      return isOpenClass(classCode) && isActiveStudentInClass(studentId, classCode);
     }
 
     function isHistoryVisibleClass(classId) {
@@ -173,7 +116,7 @@ service cloud.firestore {
         && (value == '' || value.matches('^https://.+$'));
     }
 
-    function isValidPublicReportCreate() {
+    function isValidPublicReportCreate(reportId) {
       return request.resource.data.keys().hasOnly([
           'classId', 'classCode', 'studentId', 'studentName', 'projectName',
           'progressPercent', 'stage', 'status', 'doneToday', 'nextGoal',
@@ -203,7 +146,13 @@ service cloud.firestore {
         && (request.resource.data.status != 'Hoàn thành' || request.resource.data.progressPercent == 100)
         && request.resource.data.submittedAt == request.time
         && request.resource.data.createdAt == request.time
-        && request.resource.data.source == 'student-form';
+        && request.resource.data.source == 'student-form'
+        && getAfter(/databases/$(database)/documents/students/$(request.resource.data.studentId)).data.latestReportId == reportId
+        && (
+          !studentDoc(request.resource.data.studentId).data.keys().hasAny(['lastReportedAt'])
+          || studentDoc(request.resource.data.studentId).data.lastReportedAt == null
+          || request.time > studentDoc(request.resource.data.studentId).data.lastReportedAt + duration.value(20, 's')
+        );
     }
 
     function isKnowledgeFeedbackId(feedbackId, data) {
@@ -251,7 +200,6 @@ service cloud.firestore {
       return isKnowledgeFeedbackId(reportId, request.resource.data)
         && isOpenClass(request.resource.data.classCode)
         && isActiveStudentInClass(request.resource.data.studentId, request.resource.data.classCode)
-        && pinAllows(request.resource.data.studentId, request.resource.data.classCode)
         && studentDoc(request.resource.data.studentId).data.fullName == request.resource.data.studentName
         && isOpenKnowledgeFeedbackTarget(request.resource.data)
         && request.resource.data.understoodTopics is string
@@ -270,7 +218,6 @@ service cloud.firestore {
         && isKnowledgeFeedbackId(receiptId, data)
         && isOpenClass(data.classCode)
         && isActiveStudentInClass(data.studentId, data.classCode)
-        && pinAllows(data.studentId, data.classCode);
     }
 
     function isKnowledgeReceiptIdShape(receiptId) {
@@ -283,7 +230,6 @@ service cloud.firestore {
       return isKnowledgeFeedbackId(receiptId, request.resource.data)
         && isOpenClass(request.resource.data.classCode)
         && isActiveStudentInClass(request.resource.data.studentId, request.resource.data.classCode)
-        && pinAllows(request.resource.data.studentId, request.resource.data.classCode)
         && isOpenKnowledgeFeedbackTarget(request.resource.data)
         && request.resource.data.submittedAt == request.time
         && request.resource.data.createdAt == request.time
@@ -684,7 +630,6 @@ service cloud.firestore {
         && request.resource.data.projectNameReviewNote == ''
         && request.resource.data.projectNameSubmittedAt == request.time
         && request.resource.data.updatedAt == request.time
-        && pinAllows(studentId, resource.data.classId);
     }
 
     function isValidPublicLessonProgressUpdate(studentId) {
@@ -703,7 +648,6 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time
         && request.resource.data.openedLessonIds is list
         && request.resource.data.openedLessonIds.size() <= 200
-        && pinAllows(studentId, resource.data.classId);
     }
 
     function reportClassCode(data) {
@@ -732,14 +676,12 @@ service cloud.firestore {
         && isKnowledgeSummaryId(summaryId, data)
         && isOpenClass(data.classCode)
         && isActiveStudentInClass(data.studentId, data.classCode)
-        && pinAllows(data.studentId, data.classCode);
     }
 
     function isValidPublicKnowledgeSummaryCreate(summaryId) {
       return isKnowledgeSummaryId(summaryId, request.resource.data)
         && isOpenClass(request.resource.data.classCode)
         && isActiveStudentInClass(request.resource.data.studentId, request.resource.data.classCode)
-        && pinAllows(request.resource.data.studentId, request.resource.data.classCode)
         && isOpenKnowledgeFeedbackTarget(request.resource.data)
         && request.resource.data.understoodTopics is string
         && request.resource.data.understoodTopics.size() >= 5
@@ -763,7 +705,6 @@ service cloud.firestore {
         && isValidOptionalProjectLink(request.resource.data.projectSlidesUrl)
         && isValidOptionalProjectLink(request.resource.data.projectOtherUrl)
         && request.resource.data.updatedAt == request.time
-        && pinAllows(studentId, resource.data.classId);
     }
 
     function isFinalProjectClass(classCode) {
@@ -786,7 +727,6 @@ service cloud.firestore {
         && isCodeSubmissionDocId(docId, data)
         && isOpenClass(data.classCode)
         && isActiveStudentInClass(data.studentId, data.classCode)
-        && pinAllows(data.studentId, data.classCode);
     }
 
     function isValidCodeSubmissionFileMeta(entry) {
@@ -807,7 +747,6 @@ service cloud.firestore {
       return isCodeSubmissionDocId(docId, request.resource.data)
         && isOpenClass(request.resource.data.classCode)
         && isActiveStudentInClass(request.resource.data.studentId, request.resource.data.classCode)
-        && pinAllows(request.resource.data.studentId, request.resource.data.classCode)
         && isFinalProjectClass(request.resource.data.classCode)
         && studentDoc(request.resource.data.studentId).data.fullName == request.resource.data.studentName
         && studentDoc(request.resource.data.studentId).data.projectNameStatus == 'approved'
@@ -868,7 +807,6 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/reports/$(request.resource.data.latestReportId)).data.status == request.resource.data.currentStatus
         && getAfter(/databases/$(database)/documents/reports/$(request.resource.data.latestReportId)).data.stage == request.resource.data.currentStage
         && getAfter(/databases/$(database)/documents/reports/$(request.resource.data.latestReportId)).data.progressPercent == request.resource.data.currentProgressPercent
-        && pinAllows(studentId, resource.data.classId);
     }
 
     // --- Collections ---
@@ -931,7 +869,11 @@ service cloud.firestore {
     }
 
     match /students/{studentId} {
-      allow read: if isAdmin() || resource.data.active == true;
+      allow get: if isAdmin() || resource.data.active == true;
+      allow list: if isAdmin() || (
+        resource.data.active == true
+        && isHistoryVisibleClass(resource.data.classId)
+      );
       allow create: if isAdmin();
       allow update: if isAdmin()
         || isValidPublicStudentSnapshotUpdate(studentId)
@@ -944,7 +886,7 @@ service cloud.firestore {
     match /reports/{reportId} {
       allow get: if isAdmin() || isReadableStudentReport(resource.data);
       allow list: if isAdmin() || isReadableStudentReport(resource.data);
-      allow create: if isAdmin() || isValidPublicReportCreate();
+      allow create: if isAdmin() || isValidPublicReportCreate(reportId);
       allow update, delete: if isAdmin();
     }
 
@@ -966,10 +908,7 @@ service cloud.firestore {
       allow get: if isAdmin() || isReadableCodeSubmission(docId, resource.data);
       allow list: if isAdmin() || isReadableCodeSubmission(docId, resource.data);
       allow create, update: if isAdmin() || isValidCodeSubmissionWrite(docId);
-      allow delete: if isAdmin() || (
-        isReadableCodeSubmission(docId, resource.data)
-        && !classRequiresPin(resource.data.classCode)
-      );
+      allow delete: if isAdmin() || isReadableCodeSubmission(docId, resource.data);
 
       match /files/{fileId} {
         allow get: if isAdmin() || isReadableCodeSubmission(
@@ -977,12 +916,7 @@ service cloud.firestore {
             get(/databases/$(database)/documents/projectCodeSubmissions/$(docId)).data
           );
         allow create: if isAdmin() || isValidCodeSubmissionContentWrite(docId, fileId);
-        allow delete: if isAdmin() || (
-          isValidCodeSubmissionContentDelete(docId, fileId)
-          && !classRequiresPin(
-            get(/databases/$(database)/documents/projectCodeSubmissions/$(docId)).data.classCode
-          )
-        );
+        allow delete: if isAdmin() || isValidCodeSubmissionContentDelete(docId, fileId);
         allow update: if false;
       }
     }
@@ -1487,17 +1421,6 @@ service cloud.firestore {
       );
       allow list: if isAdmin();
       allow write: if false;
-    }
-
-    match /classProgressions/{operationId} {
-      allow read, write: if false;
-    }
-
-    match /classLessonArchives/{classCode} {
-      allow read, write: if false;
-      match /lessons/{lessonId} {
-        allow read, write: if false;
-      }
     }
 
     match /studentCredentials/{studentId} {

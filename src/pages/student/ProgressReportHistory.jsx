@@ -5,6 +5,7 @@ import { EmptyState } from '../../ui/components/EmptyState.jsx';
 import { Spinner } from '../../ui/components/Spinner.jsx';
 import { STAGE_TONES, STATUS_TONES } from '../../constants/index.js';
 import { formatDateTime, getErrorMessage } from '../../lib/firestore.js';
+import { courseWindowContains } from '../../lib/courseHistory.js';
 import { formatLessonKey } from '../../lib/submissionFileName.js';
 import {
   getReport,
@@ -13,6 +14,11 @@ import {
 } from '../../services/reports.service.js';
 import { StudentTextBlock } from '../../ui/components/StudentTextBlock.jsx';
 import { ProjectLinksReadonly } from './ProjectProductLinks.jsx';
+
+function keepCurrentCourse(rows, since) {
+  if (!since) return rows;
+  return rows.filter((row) => courseWindowContains(row.submittedAt, since, null));
+}
 
 function ReportHistoryCard({ report }) {
   const [open, setOpen] = useState(false);
@@ -85,7 +91,7 @@ async function loadReportsFallback(studentId, latestReportId) {
   return latest ? normalizeReports([latest]) : [];
 }
 
-export function ProgressReportHistory({ studentId, latestReportId = null, embedded = false }) {
+export function ProgressReportHistory({ studentId, latestReportId = null, embedded = false, since = null }) {
   const [reports, setReports] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -106,7 +112,7 @@ export function ProgressReportHistory({ studentId, latestReportId = null, embedd
       studentId,
       (rows) => {
         if (cancelled) return;
-        setReports(normalizeReports(rows));
+        setReports(keepCurrentCourse(normalizeReports(rows), since));
         setError('');
         setLoading(false);
       },
@@ -116,7 +122,7 @@ export function ProgressReportHistory({ studentId, latestReportId = null, embedd
         loadReportsFallback(studentId, latestReportId)
           .then((rows) => {
             if (cancelled) return;
-            setReports(rows);
+            setReports(keepCurrentCourse(rows, since));
             setError(rows.length ? '' : getErrorMessage(err));
           })
           .catch((fallbackErr) => {
@@ -135,7 +141,7 @@ export function ProgressReportHistory({ studentId, latestReportId = null, embedd
       cancelled = true;
       unsubscribe();
     };
-  }, [studentId, latestReportId]);
+  }, [studentId, latestReportId, since]);
 
   if (embedded) {
     const summaryLabel = loading

@@ -81,7 +81,7 @@ describe('LessonsView when lesson resources are disabled', () => {
     });
 
     const openLesson = [...container.querySelectorAll('button')].find((button) =>
-      button.textContent.includes('HTML cơ bản'),
+      button.textContent.includes('Về buổi hiện tại'),
     );
     await act(async () => openLesson.click());
 

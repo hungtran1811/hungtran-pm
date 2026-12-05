@@ -18,11 +18,13 @@ import {
 import { isLessonKeyOpenForClass } from '../../src/lib/sessionScope.js';
 import { isSchoolPackLesson, schoolPackFolderName } from '../../src/lib/submissionFileName.js';
 import { functionErrorCode, logFunctionError } from './_lib/functionLog.js';
-import { assertPinClassStudent } from './_lib/pinAccess.js';
+import { requireAppCheck } from './_lib/appCheck.js';
 
 export async function handler(event) {
   const early = preflight(event);
   if (early) return early;
+  const appCheck = await requireAppCheck(event);
+  if (!appCheck.ok) return json(appCheck.status || 401, { error: appCheck.error });
 
   if (!checkRateLimit(`create:ip:${clientIp(event)}`, { max: DRIVE_LIMITS.create.ip })) {
     return json(429, { error: 'Bạn thao tác quá nhanh. Thử lại sau vài phút.' });
@@ -61,8 +63,6 @@ export async function handler(event) {
     if (!namesMatch(input.studentName, student.fullName)) {
       return json(403, { error: 'Tên học sinh không khớp danh sách lớp.' });
     }
-    const pinAccess = await assertPinClassStudent(event, db, classDoc, student.id);
-    if (!pinAccess.ok) return json(pinAccess.status, { error: pinAccess.error });
     if (!isLessonKeyOpenForClass(input.lessonKey, classDoc)) {
       return json(403, { error: 'Buổi này chưa mở nộp bài cho lớp.' });
     }

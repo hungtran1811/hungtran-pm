@@ -25,8 +25,19 @@ export function toClassModel(snapshot) {
       ? data.curriculumExerciseVisibleSessions.map((n) => Number(n))
       : [],
     finalMode: data.finalMode === 'exam' ? 'exam' : 'project',
-    pinRequired: data.pinRequired === true,
     studentAccessCode: data.studentAccessCode ?? '',
+    courseHistory: Array.isArray(data.courseHistory)
+      ? data.courseHistory.map((item) => ({
+          programId: item?.programId ?? '',
+          programName: item?.programName ?? '',
+          sessionsTaught: Number(item?.sessionsTaught ?? 0),
+          totalSessions: Number(item?.totalSessions ?? 0),
+          finalMode: item?.finalMode === 'exam' ? 'exam' : 'project',
+          startedAt: toDate(item?.startedAt),
+          endedAt: toDate(item?.endedAt),
+        }))
+      : [],
+    currentCourseStartedAt: toDate(data.currentCourseStartedAt),
     previousClassCode: data.previousClassCode ?? '',
     nextClassCode: data.nextClassCode ?? '',
     cohortId: data.cohortId ?? '',
@@ -74,6 +85,21 @@ export function toStudentModel(snapshot) {
     lastOpenedSessionNumber: Number(data.lastOpenedSessionNumber ?? 0),
     lastOpenedAt: toDate(data.lastOpenedAt),
     openedLessonIds: Array.isArray(data.openedLessonIds) ? data.openedLessonIds : [],
+    pastCourses: Array.isArray(data.pastCourses)
+      ? data.pastCourses.map((item) => ({
+          programId: item?.programId ?? '',
+          programName: item?.programName ?? '',
+          projectName: item?.projectName ?? '',
+          progressPercent: Number(item?.progressPercent ?? 0),
+          links: {
+            github: item?.links?.github ?? '',
+            canva: item?.links?.canva ?? '',
+            slides: item?.links?.slides ?? '',
+            other: item?.links?.other ?? '',
+          },
+          endedAt: toDate(item?.endedAt),
+        }))
+      : [],
     createdAt: toDate(data.createdAt),
     updatedAt: toDate(data.updatedAt),
   };

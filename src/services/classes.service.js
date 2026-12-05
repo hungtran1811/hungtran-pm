@@ -11,13 +11,17 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  Timestamp,
   updateDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore';
 import { db } from '../config/firebase.js';
 import { isArchivedClassStatus, isOperationalClassStatus } from '../lib/classStatus.js';
 import { toClassModel } from '../models/index.js';
 import { normalizeClassLookupInput } from '../lib/classAccessCode.js';
+import { planCourseSwitch } from '../lib/courseHistory.js';
+import { listActiveStudentsByClass } from './students.service.js';
 
 export { isArchivedClassStatus, isOperationalClassStatus };
 
@@ -97,7 +101,6 @@ export async function createClass(classCode, payload) {
     curriculumCurrentSession: Number(payload.curriculumCurrentSession ?? 0),
     curriculumExerciseVisibleSessions: payload.curriculumExerciseVisibleSessions ?? [],
     finalMode: payload.finalMode === 'exam' ? 'exam' : 'project',
-    pinRequired: payload.pinRequired !== false,
     studentAccessCode: normalizeClassLookupInput(payload.studentAccessCode || ''),
     studentCount: 0,
     createdAt: serverTimestamp(),
@@ -134,7 +137,6 @@ export async function updateClass(classCode, payload) {
     curriculumCurrentSession: Number(payload.curriculumCurrentSession ?? 0),
     curriculumExerciseVisibleSessions: payload.curriculumExerciseVisibleSessions ?? [],
     finalMode: payload.finalMode === 'exam' ? 'exam' : 'project',
-    pinRequired: Boolean(payload.pinRequired),
     studentAccessCode: normalizeClassLookupInput(payload.studentAccessCode || ''),
     updatedAt: serverTimestamp(),
   };
@@ -171,4 +173,78 @@ export async function setClassStatus(classCode, status, previousStatus = 'active
 
 export async function deleteClass(classCode) {
   await deleteDoc(doc(db, 'classes', classCode));
+}
+
+export async function addStudiedCourse(classCode, { program, sessionsTaught }) {
+  const classRef = doc(db, 'classes', classCode);
+  const snap = await getDoc(classRef);
+  if (!snap.exists()) throw new Error('Không tìm thấy lớp.');
+  const data = snap.data() || {};
+  const history = Array.isArray(data.courseHistory) ? [...data.courseHistory] : [];
+  const total = Number(program?.totalSessionCount) || 0;
+  const taught = Math.max(1, Math.min(Number(sessionsTaught) || total || 1, total || 50));
+  history.push({
+    programId: program.id,
+    programName: program.name || program.id,
+    sessionsTaught: taught,
+    totalSessions: total || taught,
+    finalMode: program.finalMode === 'exam' ? 'exam' : 'project',
+    endedAt: Timestamp.now(),
+  });
+  await updateDoc(classRef, {
+    courseHistory: history,
+    updatedAt: serverTimestamp(),
+  });
+}
+
+export async function removeStudiedCourse(classCode, index) {
+  const classRef = doc(db, 'classes', classCode);
+  const snap = await getDoc(classRef);
+  if (!snap.exists()) throw new Error('Không tìm thấy lớp.');
+  const history = Array.isArray(snap.data()?.courseHistory) ? [...snap.data().courseHistory] : [];
+  if (index < 0 || index >= history.length) return;
+  history.splice(index, 1);
+  await updateDoc(classRef, {
+    courseHistory: history,
+    updatedAt: serverTimestamp(),
+  });
+}
+
+export async function switchClassCourse(classCode, input) {
+  const classRef = doc(db, 'classes', classCode);
+  const snap = await getDoc(classRef);
+  if (!snap.exists()) throw new Error('Không tìm thấy lớp.');
+  const students = await listActiveStudentsByClass(classCode);
+  const now = Timestamp.now();
+  const plan = planCourseSwitch({
+    classData: { id: snap.id, ...snap.data() },
+    students,
+    now,
+    ...input,
+  });
+  if (!plan.ok) throw new Error(plan.error);
+  if (plan.studentPatches.length > 450) {
+    throw new Error('Lớp quá đông để chuyển khóa trong một lần.');
+  }
+  const batch = writeBatch(db);
+  batch.update(classRef, {
+    ...plan.classPatch,
+    currentCourseStartedAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  for (const patch of plan.studentPatches) {
+    const { id, ...data } = patch;
+    batch.update(doc(db, 'students', id), {
+      ...data,
+      lastReportedAt: deleteField(),
+      lastOpenedAt: deleteField(),
+      updatedAt: serverTimestamp(),
+    });
+  }
+  await batch.commit();
+  return {
+    sessionsTaught: plan.sessionsTaught,
+    studentCount: plan.studentPatches.length,
+    early: plan.early,
+  };
 }

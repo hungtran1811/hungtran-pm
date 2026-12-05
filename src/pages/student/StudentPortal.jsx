@@ -1,6 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom';
-import { signInWithCustomToken, signOut } from 'firebase/auth';
 import { ArrowRight, Ban, BookOpen, FolderKanban, UserRound, Users } from 'lucide-react';
 import { StudentShell } from './StudentShell.jsx';
 import { StudentGameJoinNotice } from './StudentGameJoinNotice.jsx';
@@ -11,15 +10,11 @@ import { EmptyState } from '../../ui/components/EmptyState.jsx';
 import { FullPageLoader } from '../../ui/components/Spinner.jsx';
 import { useToast } from '../../ui/components/Toast.jsx';
 import { subscribeClass } from '../../services/classes.service.js';
-import { listRosterForClass, loadOwnClassState, subscribeStudent } from '../../services/students.service.js';
-import { subscribeCurriculumProgram } from '../../services/curriculum.service.js';
+import { listRosterForClass, subscribeStudent } from '../../services/students.service.js';
+import { getCurriculumProgram, subscribeCurriculumProgram } from '../../services/curriculum.service.js';
 import { getStudentFeedbackLessonIds } from '../../services/knowledgeReports.service.js';
 import { getErrorMessage } from '../../lib/firestore.js';
-import { resolveClassCode, fetchClassRoster } from '../../services/studentGate.service.js';
-import { overlayHistoricalState } from '../../lib/upLevel.js';
-import { getStudentAuth } from '../../config/studentFirebase.js';
-import { setStudentFirestoreActive } from '../../config/activeFirestore.js';
-import { StudentPinGate } from '../../ui/components/StudentPinGate.jsx';
+import { resolveClassCode } from '../../services/studentGate.service.js';
 import { ProjectNamePendingBanner, ProjectNameSetup } from './ProjectNameSetup.jsx';
 import {
   isProjectNameApproved,
@@ -95,7 +90,6 @@ export function StudentPortalPage() {
   const [activeSpy, setActiveSpy] = useState(null);
   const [spySessionId, setSpySessionId] = useState(() => spyParam || null);
   const [activeLessonSession, setActiveLessonSession] = useState(null);
-  const [pinReady, setPinReady] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -141,10 +135,7 @@ export function StudentPortalPage() {
         }
         setClassDoc(cls);
         setLoading(false);
-        const history = cls.status === 'completed' || cls.status === 'archived';
-        const roster = history
-          ? fetchClassRoster(cls.classCode).then((result) => result.students || [])
-          : listRosterForClass(cls.classCode);
+        const roster = listRosterForClass(cls.classCode);
         roster
           .then((rows) => {
             if (!cancelled) setStudents(rows);
@@ -212,8 +203,6 @@ export function StudentPortalPage() {
 
   useEffect(() => {
     if (!selectedStudentId) return undefined;
-    const history = classDoc?.status === 'completed' || classDoc?.status === 'archived';
-    if (history) return undefined;
     const unsubscribe = subscribeStudent(
       selectedStudentId,
       (student) => {
@@ -222,22 +211,7 @@ export function StudentPortalPage() {
       () => {},
     );
     return unsubscribe;
-  }, [selectedStudentId, classDoc?.status]);
-
-  useEffect(() => {
-    const history = classDoc?.status === 'completed' || classDoc?.status === 'archived';
-    if (!history || !pinReady || !selectedStudentId || !classDoc?.classCode) return undefined;
-    let cancelled = false;
-    loadOwnClassState(classDoc.classCode, selectedStudentId)
-      .then((state) => {
-        if (cancelled || !state) return;
-        setSelectedStudent((current) => (current ? overlayHistoricalState(current, state) : current));
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [classDoc?.status, classDoc?.classCode, pinReady, selectedStudentId]);
+  }, [selectedStudentId]);
 
   useEffect(() => {
     if (!FEATURE_CODING_SHOWDOWN_ENABLED || !showdownParam || !classCode) return;
@@ -464,9 +438,6 @@ export function StudentPortalPage() {
   };
 
   const clearStudent = () => {
-    setPinReady(false);
-    setStudentFirestoreActive(false);
-    signOut(getStudentAuth()).catch(() => {});
     setSelectedStudentId(null);
     setSelectedStudent(null);
     setActiveLessonSession(null);
@@ -483,23 +454,6 @@ export function StudentPortalPage() {
           icon={<Ban className="h-7 w-7" />}
           title="Không thể truy cập"
           description={error}
-        />
-      </StudentShell>
-    );
-  }
-
-  if (selectedStudent && classDoc.pinRequired && !pinReady) {
-    return (
-      <StudentShell subtitle={classDoc.className || classDoc.classCode}>
-        <StudentPinGate
-          classCode={classDoc.classCode}
-          student={selectedStudent}
-          onBack={clearStudent}
-          onSuccess={async (token) => {
-            await signInWithCustomToken(getStudentAuth(), token);
-            setStudentFirestoreActive(true);
-            setPinReady(true);
-          }}
         />
       </StudentShell>
     );
@@ -751,7 +705,7 @@ export function StudentPhaseHome() {
           </p>
           <Link
             to={continueTo}
-            className="inline-flex min-h-10 w-fit items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-brand-700"
+            className="inline-flex min-h-10 w-fit items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-brand-700 transition hover:bg-brand-50"
           >
             <BookOpen className="h-4 w-4" aria-hidden="true" />
             Tiếp tục bài giảng
@@ -760,22 +714,22 @@ export function StudentPhaseHome() {
       </section>
 
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
-        <article className="card px-3 py-4 sm:px-5">
+        <article className="card surface-hover px-3 py-4 sm:px-5">
           <b className="block text-2xl font-semibold tracking-tight text-ink dark:text-slate-50">{sessionLabel}</b>
           <p className="mt-1 text-[11px] font-medium text-muted">Buổi hiện tại</p>
         </article>
-        <article className="card px-3 py-4 sm:px-5">
+        <article className="card surface-hover px-3 py-4 sm:px-5">
           <b className="block text-2xl font-semibold tracking-tight text-ink dark:text-slate-50">{progress}%</b>
           <p className="mt-1 text-[11px] font-medium text-muted">Tiến độ dự án</p>
         </article>
-        <article className="card px-3 py-4 sm:px-5">
+        <article className="card surface-hover px-3 py-4 sm:px-5">
           <b className="block text-2xl font-semibold tracking-tight text-ink dark:text-slate-50">{reportValue}</b>
           <p className="mt-1 text-[11px] font-medium text-muted">Báo cáo đã gửi</p>
         </article>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(16rem,0.75fr)]">
-        <section className="card p-5 sm:p-6">
+        <section className="card surface-hover p-5 sm:p-6">
           <div className="flex items-start justify-between gap-3">
             <div>
               <h2 className="text-lg font-semibold text-ink dark:text-slate-50">Hành trình học tập</h2>
@@ -807,7 +761,7 @@ export function StudentPhaseHome() {
             </p>
             <Link
               to={continueTo}
-              className="inline-flex min-h-9 items-center gap-1 rounded-xl bg-brand-50 px-3 text-sm font-medium text-brand-700 dark:bg-brand-500/10 dark:text-brand-200"
+              className="inline-flex min-h-9 items-center gap-1 rounded-xl bg-brand-50 px-3 text-sm font-medium text-brand-700 transition hover:bg-brand-100 dark:bg-brand-500/10 dark:text-brand-200 dark:hover:bg-brand-500/20"
             >
               Vào bài học
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -819,7 +773,7 @@ export function StudentPhaseHome() {
               const Icon = task.icon;
               return (
                 <li key={task.id}>
-                  <Link to={task.to} className="flex items-center gap-3 py-3">
+                  <Link to={task.to} className="group flex items-center gap-3 rounded-xl px-2 py-3 transition hover:bg-brand-50 dark:hover:bg-brand-500/10">
                     <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-200">
                       <Icon className="h-4 w-4" aria-hidden="true" />
                     </span>
@@ -827,7 +781,7 @@ export function StudentPhaseHome() {
                       <span className="block text-sm font-semibold text-ink dark:text-slate-50">{task.title}</span>
                       <span className="block text-xs text-muted">{task.detail}</span>
                     </span>
-                    <ArrowRight className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+                    <ArrowRight className="h-4 w-4 shrink-0 text-muted transition motion-safe:group-hover:translate-x-0.5" aria-hidden="true" />
                   </Link>
                 </li>
               );
@@ -835,7 +789,7 @@ export function StudentPhaseHome() {
           </ul>
         </section>
 
-        <aside className="card p-5 sm:p-6">
+        <aside className="card surface-hover p-5 sm:p-6">
           <div className="flex items-start justify-between gap-3">
             <h2 className="text-lg font-semibold text-ink dark:text-slate-50">Dự án của em</h2>
             <Badge tone="brand">{progress}%</Badge>
@@ -853,7 +807,7 @@ export function StudentPhaseHome() {
           ) : projectWorkspace || FEATURE_DRIVE_SUBMISSION_ENABLED ? (
             <Link
               to={projectTo}
-              className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-xl bg-brand-50 px-4 text-sm font-semibold text-brand-700 dark:bg-brand-500/10 dark:text-brand-200"
+              className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-xl bg-brand-50 px-4 text-sm font-semibold text-brand-700 transition hover:bg-brand-100 dark:bg-brand-500/10 dark:text-brand-200 dark:hover:bg-brand-500/20"
             >
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
               {projectWorkspace ? 'Mở không gian dự án' : 'Nộp bài'}
@@ -861,6 +815,43 @@ export function StudentPhaseHome() {
           ) : null}
         </aside>
       </div>
+
+      <section>
+        <div className="mb-3 flex items-end justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-semibold text-ink dark:text-slate-50">Khóa đã học</h2>
+            <p className="mt-1 text-sm text-muted">Bấm một khóa để xem lại bài giảng</p>
+          </div>
+          {classDoc?.courseHistory?.length ? (
+            <span className="shrink-0 text-xs font-medium text-muted">{classDoc.courseHistory.length} khóa</span>
+          ) : null}
+        </div>
+        {classDoc?.courseHistory?.length ? (
+          <ul className="grid gap-3 sm:grid-cols-2">
+            {classDoc.courseHistory.map((item, index) => (
+              <li key={`${item.programId}-${index}`}>
+                <Link
+                  to={`/c/${encodeURIComponent(classCode)}/history/${index}`}
+                  className="card surface-hover group flex min-h-16 items-center gap-3 p-4"
+                >
+                  <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-brand-50 text-sm font-semibold text-brand-700 dark:bg-brand-500/15 dark:text-brand-200">
+                    {index + 1}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold text-ink dark:text-slate-50">
+                      {item.programName || 'Khóa cũ'}
+                    </span>
+                    <span className="mt-0.5 block text-xs text-muted">{item.sessionsTaught || 0} buổi đã học · chỉ xem</span>
+                  </span>
+                  <ArrowRight className="h-4 w-4 shrink-0 text-brand-600 transition motion-safe:group-hover:translate-x-0.5 dark:text-brand-300" aria-hidden="true" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="card px-4 py-5 text-sm text-muted">Giáo viên chưa thêm khóa học cũ cho lớp này.</p>
+        )}
+      </section>
     </div>
   );
 }
@@ -959,6 +950,60 @@ export function StudentSubmitRoute() {
   return <DriveSubmitPage />;
 }
 
+export function StudentCourseHistoryRoute() {
+  const { classCode, classDoc, student } = useOutletContext();
+  const { courseIndex } = useParams();
+  const index = Number(courseIndex);
+  const entry = Number.isInteger(index) ? classDoc?.courseHistory?.[index] : null;
+  const [historyProgram, setHistoryProgram] = useState(null);
+  const [historyError, setHistoryError] = useState('');
+
+  useEffect(() => {
+    if (!entry?.programId) return undefined;
+    let cancelled = false;
+    setHistoryProgram(null);
+    setHistoryError('');
+    getCurriculumProgram(entry.programId)
+      .then((data) => {
+        if (!cancelled) setHistoryProgram(data);
+      })
+      .catch(() => {
+        if (!cancelled) setHistoryError('Không mở được bài của khóa này.');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [entry?.programId]);
+
+  if (!entry) {
+    return <EmptyState icon={<BookOpen className="h-7 w-7" />} title="Không có khóa học này" />;
+  }
+
+  return (
+    <div>
+      <p className="mb-3 text-sm text-slate-500">
+        {entry.programName || 'Khóa đã học'} · {entry.sessionsTaught || 0} buổi · chỉ xem
+      </p>
+      {historyError ? (
+        <EmptyState icon={<BookOpen className="h-7 w-7" />} title={historyError} />
+      ) : historyProgram ? (
+        <Suspense fallback={<FullPageLoader label="Đang tải bài cũ..." />}>
+          <LessonsViewLazy
+            classDoc={classDoc}
+            program={historyProgram}
+            student={student}
+            readOnly
+            maxSession={entry.sessionsTaught}
+            autoOpenResume={false}
+          />
+        </Suspense>
+      ) : (
+        <FullPageLoader label="Đang tải bài cũ..." />
+      )}
+    </div>
+  );
+}
+
 export function StudentLessonsReviewRoute() {
   const {
     classCode,
@@ -969,7 +1014,6 @@ export function StudentLessonsReviewRoute() {
     setActiveLessonSession,
     setSubmittedLessonIds,
   } = useOutletContext();
-  const navigate = useNavigate();
   const location = useLocation();
   if (!studentUsesProjectWorkspace(classDoc, program)) {
     return (
@@ -988,10 +1032,8 @@ export function StudentLessonsReviewRoute() {
         submittedLessonIds={submittedLessonIds}
         isFinalPhase
         hideLessonList
-        showBack
-        backLabel="Về dự án"
+        showBack={false}
         autoOpenResume
-        onExitReader={() => navigate(studentProjectPath(classCode))}
         onActiveSessionChange={setActiveLessonSession}
         onFeedbackSubmitted={(lessonId) =>
           setSubmittedLessonIds((prev) => (prev.includes(lessonId) ? prev : [...prev, lessonId]))
@@ -1057,9 +1099,6 @@ function StudentPicker({ students, onPick, classLabel }) {
             </span>
             <span className="min-w-0 flex-1">
               <span className="block text-base font-medium text-slate-800 dark:text-slate-100">{s.fullName}</span>
-              {s.enrollmentStatus === 'completed' ? (
-                <span className="block text-xs text-slate-500">Xem lại lớp cũ</span>
-              ) : null}
             </span>
             <ArrowRight className="h-5 w-5 shrink-0 text-brand-500" />
           </button>

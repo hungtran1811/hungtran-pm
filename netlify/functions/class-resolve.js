@@ -3,10 +3,13 @@ import { getAdminDb } from './_lib/firebaseAdmin.js';
 import { checkRateLimit } from './_lib/rateLimit.js';
 import { clientIp, json, parseJsonBody, preflight } from './_lib/http.js';
 import { logFunctionError } from './_lib/functionLog.js';
+import { requireAppCheck } from './_lib/appCheck.js';
 
 export async function handler(event) {
   const early = preflight(event);
   if (early) return early;
+  const appCheck = await requireAppCheck(event);
+  if (!appCheck.ok) return json(appCheck.status || 401, { error: appCheck.error });
   if (!checkRateLimit(`class-resolve:ip:${clientIp(event)}`, { max: 40 })) {
     return json(429, { error: 'Bạn thao tác quá nhanh. Thử lại sau vài phút.' });
   }

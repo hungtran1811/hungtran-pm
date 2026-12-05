@@ -1,6 +1,7 @@
 import { FEATURE_DRIVE_LESSON_HTML_ENABLED } from '../config/features.js';
 import { FUNCTIONS_BASE } from '../config/submissionConfig.js';
 import { auth } from '../config/firebase.js';
+import { appCheckHeaders } from '../config/appCheck.js';
 import { reportDriveFunctionError } from '../lib/driveFunctionErrors.js';
 import {
   htmlUtf8Size,
@@ -29,7 +30,10 @@ async function postJson(name, body, { admin = false } = {}) {
   try {
     response = await fetch(functionsUrl(name), {
       method: 'POST',
-      headers: admin ? await adminHeaders() : { 'Content-Type': 'application/json' },
+      headers: {
+        ...(admin ? await adminHeaders() : { 'Content-Type': 'application/json' }),
+        ...(await appCheckHeaders()),
+      },
       body: JSON.stringify(body),
     });
   } catch {

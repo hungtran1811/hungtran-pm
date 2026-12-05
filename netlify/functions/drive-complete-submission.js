@@ -11,11 +11,11 @@ import {
   getDriveFile,
 } from './_lib/driveFolders.js';
 import { copyLatestIntoSchoolPack } from './_lib/schoolPack.js';
-import { loadOpenClass } from './_lib/submissionValidate.js';
+import { loadActiveStudent, loadOpenClass, studentBelongsToClass } from './_lib/submissionValidate.js';
 import { clientIp, json, parseJsonBody, preflight } from './_lib/http.js';
 import { checkRateLimit, DRIVE_LIMITS } from './_lib/rateLimit.js';
 import { functionErrorCode, logFunctionError } from './_lib/functionLog.js';
-import { assertPinClassStudent } from './_lib/pinAccess.js';
+import { requireAppCheck } from './_lib/appCheck.js';
 
 function sameSize(left, right) {
   return Number(left) === Number(right);
@@ -93,6 +93,8 @@ async function loadExistingDocs(db, driveFileIds) {
 export async function handler(event) {
   const early = preflight(event);
   if (early) return early;
+  const appCheck = await requireAppCheck(event);
+  if (!appCheck.ok) return json(appCheck.status || 401, { error: appCheck.error });
 
   if (!checkRateLimit(`complete:ip:${clientIp(event)}`, { max: DRIVE_LIMITS.complete.ip })) {
     return json(429, { error: 'Bạn thao tác quá nhanh. Thử lại sau vài phút.' });
@@ -142,8 +144,10 @@ export async function handler(event) {
 
     const studentId = sessions[0].studentId;
     const classDoc = await loadOpenClass(db, sessions[0].classCode);
-    const pinAccess = await assertPinClassStudent(event, db, classDoc, studentId);
-    if (!pinAccess.ok) return json(pinAccess.status, { error: pinAccess.error });
+    const student = await loadActiveStudent(db, studentId);
+    if (!classDoc || !student?.active || !studentBelongsToClass(student, classDoc.classCode, classDoc.id)) {
+      return json(403, { error: 'Học sinh không thuộc lớp này.' });
+    }
     if (studentId && !checkRateLimit(`complete:student:${studentId}`, { max: DRIVE_LIMITS.complete.student })) {
       return json(429, { error: 'Bạn thao tác quá nhanh. Thử lại sau vài phút.' });
     }

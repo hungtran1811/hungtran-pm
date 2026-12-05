@@ -15,6 +15,7 @@ import { ALL_CLASSES_VALUE, resolveScopedClasses } from '../../lib/classFilterSc
 import { invalidateAdminSnapshots, loadAdminClasses, loadReportsPanelSnapshot } from '../../lib/adminPanelData.js';
 import { AdminSnapshotControls } from '../../ui/components/AdminSnapshotControls.jsx';
 import { getErrorMessage } from '../../lib/firestore.js';
+import { filterRecordsByCourse } from '../../lib/courseHistory.js';
 import { listCurriculumPrograms } from '../../services/curriculum.service.js';
 import {
   buildClassExport,
@@ -108,6 +109,7 @@ export function ReportsPanel({
   const [driveRows, setDriveRows] = useState([]);
   const [classReports, setClassReports] = useState([]);
   const [reviewLessonKey, setReviewLessonKey] = useState('');
+  const [courseFilter, setCourseFilter] = useState('current');
   const [pendingDelete, setPendingDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -342,21 +344,36 @@ export function ReportsPanel({
     }
   };
 
+  useEffect(() => {
+    setCourseFilter('current');
+  }, [selectedClass]);
+
+  const courseKey = isAllClasses ? 'all' : courseFilter;
+  const recordDate = (row) => row?.submittedAt || row?.createdAt;
+  const scopedReports = useMemo(
+    () => filterRecordsByCourse(classReports, selectedClassDoc, courseKey, recordDate),
+    [classReports, selectedClassDoc, courseKey],
+  );
+  const scopedDrive = useMemo(
+    () => filterRecordsByCourse(driveRows, selectedClassDoc, courseKey, recordDate),
+    [driveRows, selectedClassDoc, courseKey],
+  );
+
   const driveByStudent = useMemo(
-    () => summarizeDriveSubmissionsByStudent(driveRows),
-    [driveRows],
+    () => summarizeDriveSubmissionsByStudent(scopedDrive),
+    [scopedDrive],
   );
   const reportsByStudentLesson = useMemo(
-    () => latestReportsByStudentLesson(classReports),
-    [classReports],
+    () => latestReportsByStudentLesson(scopedReports),
+    [scopedReports],
   );
   const reviewLessonOptions = useMemo(() => {
     const fromProgram = buildLessonOptions(selectedClassDoc, selectedProgram);
-    const extra = uniqueLessonKeys([...driveRows, ...classReports]).filter(
+    const extra = uniqueLessonKeys([...scopedDrive, ...scopedReports]).filter(
       (key) => !fromProgram.some((option) => option.value === key),
     );
     return [...fromProgram, ...extra.map((value) => ({ value, label: value }))];
-  }, [selectedClassDoc, selectedProgram, driveRows, classReports]);
+  }, [selectedClassDoc, selectedProgram, scopedDrive, scopedReports]);
 
   useEffect(() => {
     if (!selectedClass || selectedClass === ALL_CLASSES_VALUE) {
@@ -385,7 +402,7 @@ export function ReportsPanel({
         student,
         lessonKey: reviewLessonKey,
         lessons: reportsByStudentLesson.get(student.id),
-        classReports,
+        classReports: scopedReports,
         allDrive: driveByStudent.get(student.id) || null,
         requiresBoth,
         isAllClasses,
@@ -417,7 +434,7 @@ export function ReportsPanel({
     requiresBoth,
     reportsByStudentLesson,
     reviewLessonKey,
-    classReports,
+    scopedReports,
   ]);
 
   const visible = useMemo(
@@ -557,6 +574,23 @@ export function ReportsPanel({
               allLabel={`Tất cả lớp${showArchived ? ' lưu trữ' : ' đang hoạt động'}`}
               showStudentCount
             />
+            {selectedClassDoc && !isAllClasses && selectedClassDoc.courseHistory?.length ? (
+              <label className="flex flex-wrap items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+                <span>Khóa học</span>
+                <select
+                  value={courseFilter}
+                  onChange={(event) => setCourseFilter(event.target.value)}
+                  className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-slate-900"
+                >
+                  <option value="current">{selectedProgram?.name || 'Đang học'}</option>
+                  {selectedClassDoc.courseHistory.map((item, index) => (
+                    <option key={`${item.programId}-${index}`} value={String(index)}>
+                      {item.programName || `Khóa ${index + 1}`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
             {selectedClass && !isAllClasses && reviewLessonOptions.length ? (
               <div>
                 <p className="mb-1.5 text-xs font-medium text-slate-500">Buổi</p>
