@@ -26,6 +26,7 @@ import { ImageGalleryUpload } from '../../ui/components/ImageGalleryUpload.jsx';
 import { LessonResourcesField } from '../../ui/components/LessonResourcesField.jsx';
 import { useToast } from '../../ui/components/Toast.jsx';
 import { FEATURE_DRIVE_LESSON_HTML_ENABLED, FEATURE_LESSON_RESOURCES_ENABLED } from '../../config/features.js';
+import { canSaveLessons, programSwitchAction } from '../../lib/lessonEditorSession.js';
 import { LESSON_HTML_DRIVE_MAX_BYTES } from '../../config/lessonHtmlDrive.js';
 import { formatLessonHtmlDriveBadge } from '../../lib/lessonHtmlDrive.js';
 import {
@@ -91,6 +92,7 @@ export function LessonsPage() {
   const toast = useToast();
   const [programs, setPrograms] = useState([]);
   const [selectedProgramId, setSelectedProgramId] = useState('');
+  const [pendingProgramId, setPendingProgramId] = useState('');
   const [program, setProgram] = useState(null);
   const [lessons, setLessons] = useState([]);
   const [loadingPrograms, setLoadingPrograms] = useState(true);
@@ -106,6 +108,8 @@ export function LessonsPage() {
   const savingProgramRef = useRef(false);
   const [openingLessonId, setOpeningLessonId] = useState(null);
   const openEditorGeneration = useRef(0);
+  const loadGeneration = useRef(0);
+  const loadedProgramIdRef = useRef('');
 
   const reloadPrograms = async (selectId) => {
     const list = await listCurriculumPrograms();
@@ -132,20 +136,35 @@ export function LessonsPage() {
   }, []);
 
   useEffect(() => {
+    if (!dirty) return undefined;
+    const onLeave = (event) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onLeave);
+    return () => window.removeEventListener('beforeunload', onLeave);
+  }, [dirty]);
+
+  useEffect(() => {
     if (!selectedProgramId) return undefined;
+    const generation = loadGeneration.current + 1;
+    loadGeneration.current = generation;
+    const requestedId = selectedProgramId;
     let cancelled = false;
     (async () => {
       setLoading(true);
       try {
-        const prog = await getCurriculumProgram(selectedProgramId, { full: false });
-        if (cancelled) return;
+        const prog = await getCurriculumProgram(requestedId, { full: false });
+        if (cancelled || loadGeneration.current !== generation) return;
+        const loadedId = prog?.id || requestedId;
+        loadedProgramIdRef.current = loadedId;
         setProgram(prog);
         setLessons(prog?.lessons ?? []);
         setDirty(false);
       } catch (error) {
-        if (!cancelled) toast.error(getErrorMessage(error));
+        if (!cancelled && loadGeneration.current === generation) toast.error(getErrorMessage(error));
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled && loadGeneration.current === generation) setLoading(false);
       }
     })();
     return () => {
@@ -234,19 +253,68 @@ export function LessonsPage() {
   };
 
   const handleSave = async () => {
+    const programId = loadedProgramIdRef.current;
+    if (!canSaveLessons({ loadedProgramId: programId, selectedProgramId, loading })) {
+      toast.error('Đợi danh sách bài của chương trình này tải xong rồi hãy lưu.');
+      return;
+    }
     if (savingRef.current) return;
     savingRef.current = true;
     setSaving(true);
     try {
-      await saveProgramLessons(selectedProgramId, lessons);
+      await saveProgramLessons(programId, lessons);
+      if (loadedProgramIdRef.current !== programId) return;
       toast.success('Đã lưu bài giảng.');
       setDirty(false);
     } catch (error) {
       toast.error(getErrorMessage(error));
+      try {
+        const prog = await getCurriculumProgram(programId, { full: false });
+        if (loadedProgramIdRef.current !== programId && selectedProgramId !== programId) return;
+        const loadedId = prog?.id || programId;
+        loadedProgramIdRef.current = loadedId;
+        setSelectedProgramId(programId);
+        setProgram(prog);
+        setLessons(prog?.lessons ?? []);
+        setDirty(false);
+      } catch (reloadError) {
+        toast.error(getErrorMessage(reloadError));
+      }
     } finally {
       savingRef.current = false;
       setSaving(false);
     }
+  };
+
+  const requestProgramChange = (nextId) => {
+    const action = programSwitchAction({
+      dirty,
+      loading,
+      saving,
+      nextId,
+      currentId: selectedProgramId,
+    });
+    if (action === 'ignore') return;
+    if (action === 'block') {
+      toast.error(loading
+        ? 'Đợi tải xong chương trình hiện tại.'
+        : 'Đợi lưu xong rồi hãy đổi chương trình.');
+      return;
+    }
+    if (action === 'confirm') {
+      setPendingProgramId(nextId);
+      return;
+    }
+    setSelectedProgramId(nextId);
+  };
+
+  const confirmProgramChange = () => {
+    const nextId = pendingProgramId;
+    setPendingProgramId('');
+    setDirty(false);
+    setShowEditor(false);
+    setEditingLesson(null);
+    if (nextId) setSelectedProgramId(nextId);
   };
 
   const openCreateProgram = () => {
@@ -366,7 +434,7 @@ export function LessonsPage() {
               <GroupedProgramSelect
                 programs={programs}
                 value={selectedProgramId}
-                onChange={setSelectedProgramId}
+                onChange={requestProgramChange}
                 className="min-w-0 flex-1"
               />
               {program ? (
@@ -481,6 +549,16 @@ export function LessonsPage() {
           onResourcesSynced={syncLessonResources}
         />
       )}
+
+      <ConfirmDialog
+        open={Boolean(pendingProgramId)}
+        title="Bỏ thay đổi chưa lưu?"
+        message="Bài giảng đang sửa chưa được lưu. Đổi chương trình sẽ bỏ bản sửa trên màn hình."
+        confirmLabel="Đổi chương trình"
+        cancelLabel="Ở lại"
+        onConfirm={confirmProgramChange}
+        onCancel={() => setPendingProgramId('')}
+      />
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}

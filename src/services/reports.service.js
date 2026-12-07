@@ -13,7 +13,7 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
-import { nextLatestReport, resolveDifficulties } from '../lib/progressReports.js';
+import { planReportRestore, resolveDifficulties } from '../lib/progressReports.js';
 import { appDb } from '../config/activeFirestore.js';
 import { toReportModel } from '../models/index.js';
 import { dateKey } from '../lib/firestore.js';
@@ -213,18 +213,20 @@ async function writeProgressReport({ student, classDoc, form }) {
 
 export async function deleteProgressReportsAsAdmin(reports = [], { student, remainingReports = [] } = {}) {
   const rows = reports.filter((row) => row?.id);
-  if (!rows.length) return;
-  const deletedIds = new Set(rows.map((row) => row.id));
+  if (!rows.length) return { action: 'unchanged' };
+  const plan = planReportRestore({
+    student,
+    deletedReports: rows,
+    remainingReports,
+  });
   const batch = writeBatch(appDb());
   rows.forEach((row) => batch.delete(doc(appDb(), 'reports', row.id)));
 
   const studentId = student?.id || rows[0].studentId;
-  if (studentId && student?.latestReportId && deletedIds.has(student.latestReportId)) {
-    const next = nextLatestReport(
-      remainingReports.filter((row) => row.studentId === studentId && !deletedIds.has(row.id)),
-    );
+  if (studentId && plan.action !== 'unchanged') {
     const studentRef = doc(appDb(), 'students', studentId);
-    if (next) {
+    if (plan.action === 'restore') {
+      const next = plan.report;
       batch.update(studentRef, {
         latestReportId: next.id,
         currentProgressPercent: Number(next.progressPercent ?? 0),
@@ -244,4 +246,5 @@ export async function deleteProgressReportsAsAdmin(reports = [], { student, rema
   }
 
   await batch.commit();
+  return { action: plan.action };
 }

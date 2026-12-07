@@ -3,6 +3,7 @@ import {
   FEATURE_KNOWLEDGE_FEEDBACK_ENABLED,
   FEATURE_PROGRESS_REPORTS_ENABLED,
 } from '../config/features.js';
+import { STATUSES } from '../constants/index.js';
 import { normalizeLessonKey } from './submissionFileName.js';
 
 export function weekLabel(date) {
@@ -60,12 +61,14 @@ export function sessionUnderstandingHeatmap(feedbacks) {
     }));
 }
 
+function needsSupport(student) {
+  return student?.currentStatus === 'Cần hỗ trợ';
+}
+
 function classStatusBadge(cls, classStudents) {
-  const needSupport = classStudents.filter(
-    (s) => s.currentStatus === 'Cần hỗ trợ' || Boolean(String(s.currentDifficulties || '').trim()),
-  ).length;
-  if (needSupport > 0) {
-    return { id: 'support', label: 'Cần hỗ trợ', tone: 'red', count: needSupport };
+  const supportCount = classStudents.filter(needsSupport).length;
+  if (supportCount > 0) {
+    return { id: 'support', label: 'Cần hỗ trợ', tone: 'red', count: supportCount };
   }
 
   if (FEATURE_PROGRESS_REPORTS_ENABLED && cls.curriculumPhase === 'final') {
@@ -90,7 +93,7 @@ export function classComparisonRows(activeClasses, students, feedbacksByClass = 
     const avgUnderstanding = FEATURE_KNOWLEDGE_FEEDBACK_ENABLED
       ? (averageUnderstanding(feedbacks) ?? 0)
       : null;
-    const needSupport = classStudents.filter((s) => s.currentStatus === 'Cần hỗ trợ').length;
+    const needSupport = classStudents.filter(needsSupport).length;
     const missingReports =
       cls.curriculumPhase === 'final' ? studentsMissingReport(classStudents).length : 0;
     return {
@@ -109,19 +112,29 @@ export function classComparisonRows(activeClasses, students, feedbacksByClass = 
   });
 }
 
+const STATUS_BUCKET_TONES = {
+  'Chưa bắt đầu': 'slate',
+  'Đang làm': 'brand',
+  'Cần hỗ trợ': 'red',
+  'Gần hoàn thành': 'amber',
+  'Hoàn thành': 'green',
+};
+
 /** Phân bố trạng thái HS trong phạm vi. */
 export function studentStatusDistribution(students = []) {
-  const buckets = [
-    { id: 'learning', label: 'Đang học', tone: 'brand', match: (s) => s.currentStatus === 'Đang học' },
-    { id: 'support', label: 'Cần hỗ trợ', tone: 'red', match: (s) => s.currentStatus === 'Cần hỗ trợ' },
-    { id: 'done', label: 'Hoàn thành', tone: 'green', match: (s) => s.currentStatus === 'Hoàn thành' },
-    {
-      id: 'other',
-      label: 'Khác',
-      tone: 'slate',
-      match: (s) => !['Đang học', 'Cần hỗ trợ', 'Hoàn thành'].includes(s.currentStatus),
-    },
-  ];
+  const known = new Set(STATUSES);
+  const buckets = STATUSES.map((status) => ({
+    id: status,
+    label: status,
+    tone: STATUS_BUCKET_TONES[status] || 'slate',
+    match: (student) => (student.currentStatus || 'Chưa bắt đầu') === status,
+  }));
+  buckets.push({
+    id: 'other',
+    label: 'Khác',
+    tone: 'slate',
+    match: (student) => !known.has(student.currentStatus || 'Chưa bắt đầu'),
+  });
   const total = students.length || 1;
   return buckets
     .map((b) => {

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Dices, Gift, Hash, Layers, Search, Sparkles } from 'lucide-react';
 import { AppShell } from '../../ui/components/AppShell.jsx';
 import { SkeletonRows } from '../../ui/components/Skeleton.jsx';
@@ -55,6 +55,8 @@ const GAME_ICONS = {
   'coding-showdown': Search,
 };
 
+const EMPTY_PRESENT_IDS = new Set();
+
 const GAMES_WITH_ATTENDANCE = new Set([
   'random-student',
   'number-guess',
@@ -106,6 +108,8 @@ export function MiniGamesPage() {
   const [presentStudentIds, setPresentStudentIds] = useState(() => new Set());
   const [loadingStudents, setLoadingStudents] = useState(false);
   const [loadError, setLoadError] = useState('');
+  const [rosterClassCode, setRosterClassCode] = useState('');
+  const rosterGeneration = useRef(0);
 
   const activeClasses = useMemo(
     () => classes.filter((c) => c.status === 'active'),
@@ -147,55 +151,80 @@ export function MiniGamesPage() {
   }, [activeClasses]);
 
   useEffect(() => {
+    const generation = rosterGeneration.current + 1;
+    rosterGeneration.current = generation;
     if (!selectedClass) {
       setStudents([]);
       setPresentStudentIds(new Set());
+      setRosterClassCode('');
+      setLoadingStudents(false);
       return undefined;
     }
 
-    let cancelled = false;
+    setStudents([]);
+    setPresentStudentIds(new Set());
+    setRosterClassCode('');
     setLoadingStudents(true);
     setLoadError('');
 
     listActiveStudentsByClass(selectedClass)
       .then(async (list) => {
-        if (cancelled) return;
-        setStudents(list);
+        if (rosterGeneration.current !== generation) return;
+        let server = null;
+        try {
+          server = await fetchMinigameAttendance(selectedClass);
+        } catch (error) {
+          if (rosterGeneration.current !== generation) return;
+          setStudents(list);
+          setRosterClassCode(selectedClass);
+          setLoadError(getErrorMessage(error));
+          setLoadingStudents(false);
+          return;
+        }
+        if (rosterGeneration.current !== generation) return;
         const allIds = list.map((s) => s.id);
-        const server = await fetchMinigameAttendance(selectedClass);
-        const ids = server?.presentStudentIds?.length
+        const ids = server
           ? normalizePresentIds(allIds, server.presentStudentIds)
           : loadPresentStudentIds(selectedClass, allIds);
+        setStudents(list);
+        setRosterClassCode(selectedClass);
         setPresentStudentIds(ids);
         savePresentStudentIds(selectedClass, ids);
         setLoadingStudents(false);
       })
       .catch((error) => {
-        if (cancelled) return;
+        if (rosterGeneration.current !== generation) return;
         setLoadError(getErrorMessage(error));
         setStudents([]);
+        setRosterClassCode('');
         setPresentStudentIds(new Set());
         setLoadingStudents(false);
       });
 
     return () => {
-      cancelled = true;
+      rosterGeneration.current += 1;
     };
   }, [selectedClass]);
 
   useEffect(() => {
-    if (!selectedClass || !students.length) return undefined;
+    if (!selectedClass || rosterClassCode !== selectedClass || !students.length) return undefined;
+    const classCode = selectedClass;
+    const generation = rosterGeneration.current;
     const allIds = students.map((s) => s.id);
     return subscribeMinigameAttendance(
-      selectedClass,
+      classCode,
       (data) => {
-        if (!data?.presentStudentIds?.length) return;
-        setPresentStudentIds(normalizePresentIds(allIds, data.presentStudentIds));
-        savePresentStudentIds(selectedClass, normalizePresentIds(allIds, data.presentStudentIds));
+        if (rosterGeneration.current !== generation || !data) return;
+        const ids = normalizePresentIds(allIds, data.presentStudentIds);
+        setPresentStudentIds(ids);
+        savePresentStudentIds(classCode, ids);
       },
-      () => {},
+      (error) => {
+        if (rosterGeneration.current !== generation) return;
+        setLoadError(getErrorMessage(error));
+      },
     );
-  }, [selectedClass, students]);
+  }, [selectedClass, rosterClassCode, students]);
 
   const handlePresentChange = useCallback(
     (nextIds) => {
@@ -210,9 +239,13 @@ export function MiniGamesPage() {
     [selectedClass, toast],
   );
 
+  const rosterReady = Boolean(selectedClass) && rosterClassCode === selectedClass;
+  const rosterStudents = rosterReady ? students : [];
+  const rosterPresentIds = rosterReady ? presentStudentIds : EMPTY_PRESENT_IDS;
+
   const presentStudents = useMemo(
-    () => filterPresentStudents(students, presentStudentIds),
-    [students, presentStudentIds],
+    () => filterPresentStudents(rosterStudents, rosterPresentIds),
+    [rosterStudents, rosterPresentIds],
   );
 
   const hubCtx = {
@@ -220,9 +253,9 @@ export function MiniGamesPage() {
     programs,
     selectedClass,
     setSelectedClass,
-    students,
+    students: rosterStudents,
     presentStudents,
-    presentStudentIds,
+    presentStudentIds: rosterPresentIds,
     handlePresentChange,
     loadingStudents,
     loadError,
@@ -279,13 +312,13 @@ export function MiniGamesPage() {
               />
               {showAttendance && (
                 <GameAttendanceRoster
-                  students={students}
-                  presentStudentIds={presentStudentIds}
+                  students={rosterStudents}
+                  presentStudentIds={rosterPresentIds}
                   onPresentChange={handlePresentChange}
                   minPresent={activeGame === 'spy-game' ? 3 : 2}
                   minPresentHint={
                     activeGame === 'spy-game'
-                      ? (presentStudentIds.size === 0
+                      ? (rosterPresentIds.size === 0
                         ? 'Chọn đủ học sinh có mặt trước khi tạo phòng (ít nhất 3).'
                         : 'Cần ít nhất 3 học sinh có mặt (2 dân thường + 1 gián điệp).')
                       : undefined

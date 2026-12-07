@@ -1,7 +1,7 @@
 import { collection, doc, getDocs, onSnapshot, query, where, writeBatch } from 'firebase/firestore';
 import { db } from '../config/firebase.js';
 import { toDriveSubmissionModel } from '../models/index.js';
-import { nextLatestSubmission, sortAdminSubmissions } from '../lib/submissionAdmin.js';
+import { latestFlagsAfterBulkDelete, nextLatestSubmission, sortAdminSubmissions } from '../lib/submissionAdmin.js';
 import { latestSubmissionLessonQueries, uniqueSubmissionsById } from '../lib/submissionQueries.js';
 
 const COL = 'submissions';
@@ -54,10 +54,12 @@ export async function deleteDriveSubmissionAsAdmin(submission, sameLessonRows = 
   await batch.commit();
 }
 
-export async function deleteDriveSubmissionsAsAdmin(files = []) {
+export async function deleteDriveSubmissionsAsAdmin(files = [], knownRows = files) {
   const rows = files.filter((row) => row?.id);
   if (!rows.length) return;
+  const promotions = latestFlagsAfterBulkDelete(knownRows, rows);
   const batch = writeBatch(db);
   rows.forEach((row) => batch.delete(doc(db, COL, row.id)));
+  promotions.forEach((row) => batch.update(doc(db, COL, row.id), { isLatest: true }));
   await batch.commit();
 }

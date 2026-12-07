@@ -39,7 +39,7 @@ import {
   uniqueLessonKeys,
 } from '../../lib/submissionAdmin.js';
 import { buildClassReviewItem } from '../../lib/classReview.js';
-import { latestReportsByStudentLesson, reportsForStudentLesson } from '../../lib/progressReports.js';
+import { latestReportsByStudentLesson, reportsForStudentLesson, scopedReportsAfterDelete } from '../../lib/progressReports.js';
 import { buildLessonOptions, defaultLessonKey } from '../../lib/submissionLessons.js';
 import {
   classRequiresProgressAndProduct,
@@ -516,6 +516,7 @@ export function ReportsPanel({
   const handleConfirmDelete = async () => {
     if (!pendingDelete) return;
     setDeleting(true);
+    let unresolved = false;
     try {
       if (pendingDelete.type === 'file') {
         await deleteDriveSubmissionAsAdmin(
@@ -523,26 +524,34 @@ export function ReportsPanel({
           pendingDelete.item.driveHistory?.files || pendingDelete.item.drive?.files || [],
         );
       } else if (pendingDelete.type === 'report') {
-        await deleteProgressReportsAsAdmin([pendingDelete.report], {
+        const deleted = [pendingDelete.report];
+        const result = await deleteProgressReportsAsAdmin(deleted, {
           student: pendingDelete.item.student,
-          remainingReports: classReports,
+          remainingReports: scopedReportsAfterDelete(scopedReports, deleted),
         });
+        unresolved = result?.action === 'unresolved';
       } else if (pendingDelete.type === 'lesson') {
         const files = pendingDelete.item.drive?.files || [];
+        const knownFiles = pendingDelete.item.driveHistory?.files || files;
         const reports = reportsForStudentLesson(
-          classReports,
+          scopedReports,
           pendingDelete.item.student.id,
           reviewLessonKey,
         );
-        if (files.length) await deleteDriveSubmissionsAsAdmin(files);
+        if (files.length) await deleteDriveSubmissionsAsAdmin(files, knownFiles);
         if (reports.length) {
-          await deleteProgressReportsAsAdmin(reports, {
+          const result = await deleteProgressReportsAsAdmin(reports, {
             student: pendingDelete.item.student,
-            remainingReports: classReports,
+            remainingReports: scopedReportsAfterDelete(scopedReports, reports),
           });
+          unresolved = result?.action === 'unresolved';
         }
       }
-      toast.success('Đã xóa bản ghi.');
+      if (unresolved) {
+        toast.error('Đã xóa báo cáo. Không thấy báo cáo cũ hơn trong danh sách đã tải, nên tiến độ hiện tại chưa được tính lại.');
+      } else {
+        toast.success('Đã xóa bản ghi.');
+      }
       setPendingDelete(null);
       invalidateAdminSnapshots();
       await loadSnapshot({ force: true });

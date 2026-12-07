@@ -61,6 +61,32 @@ export function summarizeDriveSubmissionsByStudent(rows = []) {
   return byStudent;
 }
 
+function submissionGroupKey(row) {
+  return `${row?.studentId || ''}|${normalizeLessonKey(row?.lessonKey)}`;
+}
+
+function submissionIsNewer(row, current) {
+  const byAttempt = (Number(row?.attempt) || 0) - (Number(current?.attempt) || 0);
+  if (byAttempt) return byAttempt > 0;
+  return (row?.submittedAt?.getTime?.() || 0) > (current?.submittedAt?.getTime?.() || 0);
+}
+
+export function latestFlagsAfterBulkDelete(knownRows = [], deletedRows = []) {
+  const deletedIds = new Set(deletedRows.map((row) => row?.id).filter(Boolean));
+  const touched = new Set(
+    deletedRows.filter((row) => row?.isLatest).map(submissionGroupKey),
+  );
+  const survivors = new Map();
+  knownRows.forEach((row) => {
+    if (!row?.id || deletedIds.has(row.id)) return;
+    const key = submissionGroupKey(row);
+    if (!touched.has(key)) return;
+    const current = survivors.get(key);
+    if (!current || submissionIsNewer(row, current)) survivors.set(key, row);
+  });
+  return [...survivors.values()].map((row) => ({ id: row.id, isLatest: true }));
+}
+
 export function nextLatestSubmission(rows = [], deletedId = '', lessonKey = '') {
   const deleted = rows.find((row) => row?.id === deletedId);
   const key = lessonKey || deleted?.lessonKey;

@@ -106,3 +106,20 @@ export function nextLatestReport(reports = [], deletedId = '') {
     .filter((row) => row?.id && row.id !== deletedId)
     .sort((left, right) => reportSubmittedTime(right) - reportSubmittedTime(left))[0] || null;
 }
+
+export function scopedReportsAfterDelete(scopedReports = [], deletedReports = []) {
+  const deletedIds = new Set(deletedReports.map((row) => row?.id).filter(Boolean));
+  return scopedReports.filter((row) => row?.id && !deletedIds.has(row.id));
+}
+
+export function planReportRestore({ student, deletedReports = [], remainingReports = [] } = {}) {
+  const deletedIds = new Set(deletedReports.map((row) => row?.id).filter(Boolean));
+  if (!student?.id || !student.latestReportId || !deletedIds.has(student.latestReportId)) {
+    return { action: 'unchanged' };
+  }
+  const next = nextLatestReport(
+    remainingReports.filter((row) => row?.studentId === student.id && !deletedIds.has(row.id)),
+  );
+  if (!next) return { action: 'unresolved' };
+  return { action: 'restore', report: next };
+}

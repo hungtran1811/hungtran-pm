@@ -5,6 +5,7 @@ import {
   filterAdminSubmissions,
   sortAdminSubmissions,
   nextLatestSubmission,
+  latestFlagsAfterBulkDelete,
   summarizeDriveSubmissionsByStudent,
   uniqueLessonKeys,
 } from './submissionAdmin.js';
@@ -101,5 +102,17 @@ describe('submission admin helpers', () => {
       'L01',
       'L03',
     ]);
+  });
+
+  it('marks the newest remaining file after a bulk delete', () => {
+    const flags = latestFlagsAfterBulkDelete(
+      [
+        { id: 'old', studentId: 'a', lessonKey: 'L01', attempt: 1, isLatest: false, submittedAt: new Date('2026-09-01') },
+        { id: 'new', studentId: 'a', lessonKey: 'L01', attempt: 2, isLatest: true, submittedAt: new Date('2026-09-12') },
+        { id: 'other', studentId: 'a', lessonKey: 'L02', attempt: 1, isLatest: true, submittedAt: new Date('2026-09-12') },
+      ],
+      [{ id: 'new', studentId: 'a', lessonKey: 'L01', isLatest: true }],
+    );
+    expect(flags).toEqual([{ id: 'old', isLatest: true }]);
   });
 });

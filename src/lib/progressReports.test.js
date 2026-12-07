@@ -6,10 +6,12 @@ import {
   latestReportForLesson,
   latestReportsByStudentLesson,
   nextLatestReport,
+  planReportRestore,
   reportTextError,
   reportsForStudentLesson,
   resolveDifficulties,
   scopeDriveToLesson,
+  scopedReportsAfterDelete,
 } from './progressReports.js';
 
 const reports = [
@@ -65,6 +67,28 @@ describe('progress report lesson helpers', () => {
       'new-b01',
     ]);
     expect(nextLatestReport(reportsForStudentLesson(reports, 'a', 'B01'), 'new-b01').id).toBe('old');
+  });
+
+  it('keeps another course when the delete list was already scoped', () => {
+    const current = { id: 'current', studentId: 'a', lessonKey: 'L01', submittedAt: new Date('2026-10-02') };
+    const olderCurrent = { id: 'older-current', studentId: 'a', lessonKey: 'L02', submittedAt: new Date('2026-10-01') };
+    const previous = { id: 'previous', studentId: 'a', lessonKey: 'L01', submittedAt: new Date('2026-09-01') };
+    const scoped = [current, olderCurrent];
+    const deleted = reportsForStudentLesson(scoped, 'a', 'L01');
+    expect(deleted.map((row) => row.id)).toEqual(['current']);
+    const remaining = scopedReportsAfterDelete(scoped, deleted);
+    expect(remaining.map((row) => row.id)).toEqual(['older-current']);
+    expect(remaining.some((row) => row.id === previous.id)).toBe(false);
+    expect(planReportRestore({
+      student: { id: 'a', latestReportId: 'current' },
+      deletedReports: deleted,
+      remainingReports: remaining,
+    }).report.id).toBe('older-current');
+    expect(planReportRestore({
+      student: { id: 'a', latestReportId: 'current' },
+      deletedReports: deleted,
+      remainingReports: [],
+    }).action).toBe('unresolved');
   });
 });
 

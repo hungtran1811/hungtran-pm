@@ -9,18 +9,14 @@ function attendanceRef(classCode) {
 
 export async function fetchMinigameAttendance(classCode) {
   if (!classCode) return null;
-  try {
-    const snapshot = await getDoc(attendanceRef(classCode));
-    if (!snapshot.exists()) return null;
-    const data = snapshot.data();
-    return {
-      classCode,
-      presentStudentIds: Array.isArray(data.presentStudentIds) ? data.presentStudentIds : [],
-      updatedAt: data.updatedAt ?? null,
-    };
-  } catch {
-    return null;
-  }
+  const snapshot = await getDoc(attendanceRef(classCode));
+  if (!snapshot.exists()) return null;
+  const data = snapshot.data();
+  return {
+    classCode,
+    presentStudentIds: Array.isArray(data.presentStudentIds) ? data.presentStudentIds : [],
+    updatedAt: data.updatedAt ?? null,
+  };
 }
 
 export function subscribeMinigameAttendance(classCode, onData, onError) {

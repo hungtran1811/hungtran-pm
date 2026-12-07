@@ -39,6 +39,7 @@ export function SubmissionsPage() {
   const [lessonKey, setLessonKey] = useState('');
   const [latestOnly, setLatestOnly] = useState(true);
   const [search, setSearch] = useState('');
+  const loadGeneration = useRef(0);
 
   const selectedClassDoc = useMemo(
     () => classes.find((item) => item.classCode === selectedClass) ?? null,
@@ -63,50 +64,40 @@ export function SubmissionsPage() {
       .catch(() => setPrograms([]));
   }, []);
 
-  const loadRows = useCallback(async (classCode) => {
+  const loadRows = useCallback(async (classCode, { keepRows = false } = {}) => {
+    const generation = loadGeneration.current + 1;
+    loadGeneration.current = generation;
     if (!classCode) {
       setRows([]);
+      setLoading(false);
       return;
     }
     setLoading(true);
     try {
       const list = await listSubmissionsByClass(classCode);
+      if (generation !== loadGeneration.current) return;
       setRows(list);
     } catch (error) {
+      if (generation !== loadGeneration.current) return;
       toastRef.current.error(getErrorMessage(error));
-      setRows([]);
+      if (!keepRows) setRows([]);
     } finally {
-      setLoading(false);
+      if (generation === loadGeneration.current) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     if (!selectedClass) {
+      loadGeneration.current += 1;
       setRows([]);
       setLessonKey('');
+      setLoading(false);
       return;
     }
-    let cancelled = false;
     setLessonKey('');
     setRows([]);
-    setLoading(true);
-    listSubmissionsByClass(selectedClass)
-      .then((list) => {
-        if (!cancelled) setRows(list);
-      })
-      .catch((error) => {
-        if (!cancelled) {
-          toastRef.current.error(getErrorMessage(error));
-          setRows([]);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedClass]);
+    loadRows(selectedClass);
+  }, [selectedClass, loadRows]);
 
   const lessonOptions = useMemo(() => uniqueLessonKeys(rows), [rows]);
   const visible = useMemo(
@@ -140,7 +131,7 @@ export function SubmissionsPage() {
           <Button
             variant="secondary"
             size="sm"
-            onClick={() => loadRows(selectedClass)}
+            onClick={() => loadRows(selectedClass, { keepRows: true })}
             disabled={loading}
           >
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
