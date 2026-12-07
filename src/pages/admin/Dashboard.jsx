@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   School,
@@ -15,6 +15,7 @@ import { Button } from '../../ui/components/Button.jsx';
 import { Badge } from '../../ui/components/Badge.jsx';
 import { Field, Input, Select } from '../../ui/components/Field.jsx';
 import { useToast } from '../../ui/components/Toast.jsx';
+import { EmptyState } from '../../ui/components/EmptyState.jsx';
 import { ClassOpsBoard } from '../../ui/components/ClassOpsBoard.jsx';
 import { CURRICULUM_PHASES, CURRICULUM_PHASE_LABELS } from '../../constants/index.js';
 import { setClassCurriculumQuick } from '../../services/classes.service.js';
@@ -30,6 +31,7 @@ import {
   computeOpsKpis,
 } from '../../lib/dashboardStats.js';
 import { getErrorMessage } from '../../lib/firestore.js';
+import { readDashboardClass, writeDashboardClass } from '../../lib/adminUiState.js';
 import { FEATURE_DRIVE_SUBMISSION_ENABLED } from '../../config/features.js';
 
 function formatLoadedAt(date) {
@@ -39,20 +41,20 @@ function formatLoadedAt(date) {
 
 function CompactKpi({ label, value, hint, tone = 'slate', icon }) {
   const tones = {
-    brand: 'text-brand-600 dark:text-brand-300',
-    red: 'text-red-600 dark:text-red-400',
-    amber: 'text-amber-600 dark:text-amber-400',
-    green: 'text-emerald-600 dark:text-emerald-400',
-    slate: 'text-slate-800 dark:text-slate-100',
+    brand: 'text-brand-700 dark:text-brand-200',
+    red: 'text-bad',
+    amber: 'text-warn',
+    green: 'text-good',
+    slate: 'text-ink',
   };
   return (
     <div className="card px-3.5 py-3">
       <div className="flex items-start justify-between gap-2">
-        <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{label}</p>
+        <p className="text-xs font-medium text-muted">{label}</p>
         {icon ? <span className={tones[tone] || tones.slate}>{icon}</span> : null}
       </div>
       <p className={`mt-1 text-2xl font-semibold tabular-nums ${tones[tone] || tones.slate}`}>{value}</p>
-      {hint ? <p className="mt-0.5 truncate text-[11px] text-slate-400">{hint}</p> : null}
+      {hint ? <p className="mt-0.5 truncate text-[11px] text-muted">{hint}</p> : null}
     </div>
   );
 }
@@ -67,6 +69,7 @@ function SessionQuickSet({ classes, onUpdated }) {
   const [session, setSession] = useState('0');
   const [phase, setPhase] = useState('learning');
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
 
   useEffect(() => {
     if (!activeClasses.length) {
@@ -76,17 +79,19 @@ function SessionQuickSet({ classes, onUpdated }) {
       return;
     }
     const current = activeClasses.find((c) => c.classCode === classCode);
-    if (!current) {
-      const first = activeClasses[0];
-      setClassCode(first.classCode);
-      setSession(String(first.curriculumCurrentSession ?? 0));
-      setPhase(first.curriculumPhase === 'final' ? 'final' : 'learning');
-    }
+    if (current) return;
+    const remembered = readDashboardClass();
+    const preferred = activeClasses.find((c) => c.classCode === remembered) || activeClasses[0];
+    writeDashboardClass(preferred.classCode);
+    setClassCode(preferred.classCode);
+    setSession(String(preferred.curriculumCurrentSession ?? 0));
+    setPhase(preferred.curriculumPhase === 'final' ? 'final' : 'learning');
   }, [activeClasses, classCode]);
 
   const selected = activeClasses.find((c) => c.classCode === classCode);
 
   const handleClassChange = (code) => {
+    writeDashboardClass(code);
     setClassCode(code);
     const cls = activeClasses.find((c) => c.classCode === code);
     setSession(String(cls?.curriculumCurrentSession ?? 0));
@@ -94,7 +99,8 @@ function SessionQuickSet({ classes, onUpdated }) {
   };
 
   const handleSave = async () => {
-    if (!classCode) return;
+    if (!classCode || savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     try {
       const num = Number(session);
@@ -107,6 +113,7 @@ function SessionQuickSet({ classes, onUpdated }) {
     } catch (error) {
       toast.error(getErrorMessage(error));
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -117,7 +124,7 @@ function SessionQuickSet({ classes, onUpdated }) {
     <section className="card p-4">
       <div className="mb-3 flex items-center gap-2">
         <CalendarDays className="h-4 w-4 text-brand-600 dark:text-brand-300" />
-        <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-50">Đổi buổi</h2>
+        <h2 className="text-sm font-semibold text-ink">Đổi buổi</h2>
         {selected && (
           <Badge tone="brand" className="ml-auto">
             {classSessionLabel(selected.curriculumCurrentSession)}
@@ -163,7 +170,7 @@ function SessionQuickSet({ classes, onUpdated }) {
           )}
         </div>
         <div>
-          <p className="mb-1.5 text-xs font-medium text-slate-500">Giai đoạn</p>
+          <p className="label-base">Giai đoạn</p>
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Giai đoạn lớp">
             {CURRICULUM_PHASES.map((item) => {
               const active = phase === item.value;
@@ -176,7 +183,7 @@ function SessionQuickSet({ classes, onUpdated }) {
                   className={`inline-flex min-h-10 flex-1 items-center justify-center rounded-xl px-3 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
                     active
                       ? 'bg-brand-600 text-white shadow-sm'
-                      : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700 dark:hover:bg-slate-800'
+                      : 'bg-surface text-muted ring-1 ring-line hover:bg-soft'
                   }`}
                 >
                   {item.value === 'final' ? 'Sản phẩm' : 'Học'}
@@ -200,10 +207,12 @@ export function DashboardPage() {
   const [loadedAt, setLoadedAt] = useState(null);
   const [fromCache, setFromCache] = useState(false);
   const [failedClassCodes, setFailedClassCodes] = useState([]);
+  const [loadError, setLoadError] = useState('');
 
   const loadDashboard = useCallback(async (force = false) => {
     try {
       const ops = await loadDashboardOpsSnapshot({ force });
+      setLoadError('');
       setClasses(ops.classes);
       setStudents(ops.students);
       setSubmissionsByClass(ops.submissionsByClass || {});
@@ -216,7 +225,9 @@ export function DashboardPage() {
         );
       }
     } catch (error) {
-      toast.error(getErrorMessage(error));
+      const message = getErrorMessage(error);
+      setLoadError(message);
+      toast.error(message);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -269,7 +280,7 @@ export function DashboardPage() {
       actions={(
         <div className="flex items-center gap-2">
           {loadedAt && !loading ? (
-            <p className="hidden text-xs text-slate-500 sm:block dark:text-slate-400">
+            <p className="hidden text-xs text-muted sm:block">
               {formatLoadedAt(loadedAt)}
             </p>
           ) : null}
@@ -288,10 +299,20 @@ export function DashboardPage() {
             <SkeletonRows count={4} />
           </div>
         </div>
+      ) : loadError && classes.length === 0 ? (
+        <EmptyState
+          title="Không tải được tổng quan"
+          description={loadError}
+          action={(
+            <Button onClick={() => { setRefreshing(true); loadDashboard(true); }}>
+              Thử lại
+            </Button>
+          )}
+        />
       ) : (
         <div className="space-y-5">
           {fromCache || failedClassCodes.length ? (
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-muted">
               {fromCache
                 ? `Dữ liệu cache ~${Math.round(DASHBOARD_OPS_CACHE_TTL_MS / 1000)} giây. `
                 : ''}
@@ -338,9 +359,9 @@ export function DashboardPage() {
 
           <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start">
             <section className="order-2 min-w-0 lg:order-none lg:col-start-1">
-              <h2 className="mb-3 text-lg font-semibold text-slate-800 dark:text-slate-100">
+              <h2 className="mb-3 text-lg font-semibold text-ink">
                 Tình hình lớp
-                <span className="ml-2 text-sm font-normal text-slate-500">{opsRows.length} lớp đang mở</span>
+                <span className="ml-2 text-sm font-normal text-muted">{opsRows.length} lớp đang mở</span>
               </h2>
               <ClassOpsBoard rows={opsRows} driveEnabled={FEATURE_DRIVE_SUBMISSION_ENABLED} />
             </section>

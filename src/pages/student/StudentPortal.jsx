@@ -10,7 +10,7 @@ import { EmptyState } from '../../ui/components/EmptyState.jsx';
 import { FullPageLoader } from '../../ui/components/Spinner.jsx';
 import { useToast } from '../../ui/components/Toast.jsx';
 import { subscribeClass } from '../../services/classes.service.js';
-import { listRosterForClass, subscribeStudent } from '../../services/students.service.js';
+import { subscribeActiveStudentsByClass, subscribeStudent } from '../../services/students.service.js';
 import { getCurriculumProgram, subscribeCurriculumProgram } from '../../services/curriculum.service.js';
 import { getStudentFeedbackLessonIds } from '../../services/knowledgeReports.service.js';
 import { getErrorMessage } from '../../lib/firestore.js';
@@ -97,6 +97,7 @@ export function StudentPortalPage() {
     if (!classCode) return;
     setLoading(true);
     setError('');
+    setStudents([]);
 
     let cancelled = false;
     const unsubscribeClass = subscribeClass(
@@ -135,14 +136,6 @@ export function StudentPortalPage() {
         }
         setClassDoc(cls);
         setLoading(false);
-        const roster = listRosterForClass(cls.classCode);
-        roster
-          .then((rows) => {
-            if (!cancelled) setStudents(rows);
-          })
-          .catch((err) => {
-            if (!cancelled) toast.error(getErrorMessage(err));
-          });
       },
       (err) => {
         const msg = getErrorMessage(err);
@@ -160,6 +153,28 @@ export function StudentPortalPage() {
       unsubscribeClass();
     };
   }, [classCode, location.search, navigate, toast]);
+
+  useEffect(() => {
+    const rosterClassCode = classDoc?.classCode;
+    if (!rosterClassCode) {
+      setStudents([]);
+      return undefined;
+    }
+    let cancelled = false;
+    const unsubscribe = subscribeActiveStudentsByClass(
+      rosterClassCode,
+      (rows) => {
+        if (!cancelled) setStudents(rows);
+      },
+      (err) => {
+        if (!cancelled) toast.error(getErrorMessage(err));
+      },
+    );
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [classDoc?.classCode, toast]);
 
   useEffect(() => {
     if (!classDoc?.curriculumProgramId) {
@@ -659,7 +674,7 @@ export function StudentPhaseHome() {
   return (
     <div className="space-y-4">
       <header>
-        <h1 className="text-3xl font-semibold tracking-tight text-ink dark:text-slate-50">
+        <h1 className="text-3xl font-semibold tracking-tight text-ink">
           Xin chào, {student?.fullName || 'bạn'}!
         </h1>
       </header>
@@ -705,7 +720,7 @@ export function StudentPhaseHome() {
           </p>
           <Link
             to={continueTo}
-            className="inline-flex min-h-10 w-fit items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-brand-700 transition hover:bg-brand-50"
+            className="inline-flex min-h-11 w-fit items-center gap-2 rounded-[10px] bg-white px-4 text-sm font-semibold text-brand-700 transition duration-150 hover:bg-brand-50"
           >
             <BookOpen className="h-4 w-4" aria-hidden="true" />
             Tiếp tục bài giảng
@@ -715,15 +730,15 @@ export function StudentPhaseHome() {
 
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
         <article className="card surface-hover px-3 py-4 sm:px-5">
-          <b className="block text-2xl font-semibold tracking-tight text-ink dark:text-slate-50">{sessionLabel}</b>
+          <b className="block text-2xl font-semibold tracking-tight text-ink">{sessionLabel}</b>
           <p className="mt-1 text-[11px] font-medium text-muted">Buổi hiện tại</p>
         </article>
         <article className="card surface-hover px-3 py-4 sm:px-5">
-          <b className="block text-2xl font-semibold tracking-tight text-ink dark:text-slate-50">{progress}%</b>
+          <b className="block text-2xl font-semibold tracking-tight text-ink">{progress}%</b>
           <p className="mt-1 text-[11px] font-medium text-muted">Tiến độ dự án</p>
         </article>
         <article className="card surface-hover px-3 py-4 sm:px-5">
-          <b className="block text-2xl font-semibold tracking-tight text-ink dark:text-slate-50">{reportValue}</b>
+          <b className="block text-2xl font-semibold tracking-tight text-ink">{reportValue}</b>
           <p className="mt-1 text-[11px] font-medium text-muted">Báo cáo đã gửi</p>
         </article>
       </div>
@@ -732,7 +747,7 @@ export function StudentPhaseHome() {
         <section className="card surface-hover p-5 sm:p-6">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h2 className="text-lg font-semibold text-ink dark:text-slate-50">Hành trình học tập</h2>
+              <h2 className="text-lg font-semibold text-ink">Hành trình học tập</h2>
               <p className="mt-1 text-sm text-muted">Đọc theo thứ tự những buổi giáo viên đã mở</p>
             </div>
             {program?.name ? <Badge tone="brand">{program.name}</Badge> : null}
@@ -747,7 +762,7 @@ export function StudentPhaseHome() {
                       ? 'bg-brand-600'
                       : session.state === 'current'
                         ? 'bg-amber-400'
-                        : 'bg-line dark:bg-slate-700'
+                        : 'bg-line'
                   }`}
                 />
               ))}
@@ -761,14 +776,14 @@ export function StudentPhaseHome() {
             </p>
             <Link
               to={continueTo}
-              className="inline-flex min-h-9 items-center gap-1 rounded-xl bg-brand-50 px-3 text-sm font-medium text-brand-700 transition hover:bg-brand-100 dark:bg-brand-500/10 dark:text-brand-200 dark:hover:bg-brand-500/20"
+              className="inline-flex min-h-10 items-center gap-1 rounded-[10px] bg-brand-50 px-3 text-sm font-medium text-brand-700 transition hover:bg-brand-100 dark:bg-brand-500/10 dark:text-brand-200 dark:hover:bg-brand-500/20"
             >
               Vào bài học
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
           </div>
-          <h3 className="mt-5 text-base font-semibold text-ink dark:text-slate-50">Công việc nên làm tiếp</h3>
-          <ul className="mt-2 divide-y divide-line dark:divide-slate-800">
+          <h3 className="mt-5 text-base font-semibold text-ink">Công việc nên làm tiếp</h3>
+          <ul className="mt-2 divide-y divide-line">
             {tasks.map((task) => {
               const Icon = task.icon;
               return (
@@ -778,7 +793,7 @@ export function StudentPhaseHome() {
                       <Icon className="h-4 w-4" aria-hidden="true" />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-semibold text-ink dark:text-slate-50">{task.title}</span>
+                      <span className="block text-sm font-semibold text-ink">{task.title}</span>
                       <span className="block text-xs text-muted">{task.detail}</span>
                     </span>
                     <ArrowRight className="h-4 w-4 shrink-0 text-muted transition motion-safe:group-hover:translate-x-0.5" aria-hidden="true" />
@@ -791,15 +806,15 @@ export function StudentPhaseHome() {
 
         <aside className="card surface-hover p-5 sm:p-6">
           <div className="flex items-start justify-between gap-3">
-            <h2 className="text-lg font-semibold text-ink dark:text-slate-50">Dự án của em</h2>
+            <h2 className="text-lg font-semibold text-ink">Dự án của em</h2>
             <Badge tone="brand">{progress}%</Badge>
           </div>
           <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.14em] text-brand-600 dark:text-brand-300">
             {projectWorkspace ? 'Final Project' : 'Sản phẩm'}
           </p>
-          <h3 className="mt-1 text-2xl font-semibold tracking-tight text-ink dark:text-slate-50">{projectTitle}</h3>
+          <h3 className="mt-1 text-2xl font-semibold tracking-tight text-ink">{projectTitle}</h3>
           <p className="mt-1 text-sm text-muted">{stageLabel}</p>
-          <div className="mt-4 h-2 overflow-hidden rounded-full bg-line dark:bg-slate-800" aria-hidden="true">
+          <div className="mt-4 h-2 overflow-hidden rounded-full bg-line" aria-hidden="true">
             <div className="h-full rounded-full bg-brand-600" style={{ width: `${progress}%` }} />
           </div>
           {historyOnly ? (
@@ -819,7 +834,7 @@ export function StudentPhaseHome() {
       <section>
         <div className="mb-3 flex items-end justify-between gap-3">
           <div>
-            <h2 className="text-lg font-semibold text-ink dark:text-slate-50">Khóa đã học</h2>
+            <h2 className="text-lg font-semibold text-ink">Khóa đã học</h2>
             <p className="mt-1 text-sm text-muted">Bấm một khóa để xem lại bài giảng</p>
           </div>
           {classDoc?.courseHistory?.length ? (
@@ -838,7 +853,7 @@ export function StudentPhaseHome() {
                     {index + 1}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-semibold text-ink dark:text-slate-50">
+                    <span className="block truncate text-sm font-semibold text-ink">
                       {item.programName || 'Khóa cũ'}
                     </span>
                     <span className="mt-0.5 block text-xs text-muted">{item.sessionsTaught || 0} buổi đã học · chỉ xem</span>

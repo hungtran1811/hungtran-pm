@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, createElement, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Modal } from './Modal.jsx';
 
 let container;
@@ -60,5 +60,25 @@ describe('Modal focus', () => {
     expect(field.value).toBe('1');
     expect(document.activeElement).toBe(field);
     expect(document.activeElement).not.toBe(closeButton);
+  });
+
+  it('keeps the dialog open when Escape is pressed while saving', async () => {
+    const onClose = vi.fn();
+    await act(async () => {
+      root.render(createElement(Modal, {
+        open: true,
+        busy: true,
+        onClose,
+        title: 'Đang lưu',
+        children: 'Giữ nội dung',
+      }));
+    });
+
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(container.querySelector('[role="dialog"]')).toBeTruthy();
   });
 });

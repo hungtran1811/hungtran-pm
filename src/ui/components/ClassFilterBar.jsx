@@ -177,8 +177,8 @@ export function ClassFilterBar({
           </button>
 
           {open && (
-            <div className="absolute left-0 top-full z-50 mt-1.5 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900">
-              <div className="border-b border-slate-100 p-2 dark:border-slate-800">
+            <div className="absolute left-0 top-full z-50 mt-1.5 w-full overflow-hidden rounded-xl border border-line bg-surface shadow-lg dark:shadow-none">
+              <div className="border-b border-line p-2">
                 <div className="relative">
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                   <Input

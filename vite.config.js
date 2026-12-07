@@ -100,22 +100,18 @@ function proxyNetlifyFunctions() {
   };
 }
 
-function isEditorDep(id) {
-  return (
-    id.includes('@uiw/react-codemirror')
-    || id.includes('@codemirror/')
-    || id.includes('@lezer/')
-    || id.includes('codemirror')
-  );
+function normalizeModuleId(id) {
+  return id.replaceAll('\\', '/');
 }
 
 function isVendorDep(id) {
   return (
     id.includes('/react/')
-    || id.includes('react-dom')
+    || id.includes('/react-dom/')
     || id.includes('react-router')
-    || id.includes('react-jsx-runtime')
-    || id.includes('scheduler')
+    ||     id.includes('react-jsx-runtime')
+    || id.includes('/scheduler/')
+    || id.includes('/@babel/runtime/')
   );
 }
 
@@ -159,11 +155,11 @@ export default defineConfig(({ mode }) => ({
       output: {
         manualChunks(id) {
           if (!id.includes('node_modules')) return undefined;
-          if (isFirebaseFirestoreDep(id)) return 'firebase-firestore';
-          if (isFirebaseAuthDep(id)) return 'firebase-auth';
-          if (isFirebaseDep(id)) return 'firebase-core';
-          if (isEditorDep(id)) return 'editor';
-          if (isVendorDep(id)) return 'vendor';
+          const normalized = normalizeModuleId(id);
+          if (isFirebaseFirestoreDep(normalized)) return 'firebase-firestore';
+          if (isFirebaseAuthDep(normalized)) return 'firebase-auth';
+          if (isFirebaseDep(normalized)) return 'firebase-core';
+          if (isVendorDep(normalized)) return 'vendor';
           return undefined;
         },
       },

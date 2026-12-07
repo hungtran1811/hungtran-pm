@@ -59,7 +59,7 @@ export function HomePage() {
   };
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-gradient-to-br from-brand-50 via-white to-slate-100 dark:from-slate-950 dark:via-slate-950 dark:to-slate-900">
+    <div className="relative min-h-screen overflow-hidden bg-gradient-to-br from-brand-50 via-canvas to-soft dark:from-canvas dark:via-canvas dark:to-soft">
       <div
         className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-brand-200/50 blur-3xl dark:bg-brand-500/15"
         aria-hidden="true"
@@ -77,10 +77,10 @@ export function HomePage() {
           <p className="mt-5 text-xs font-semibold uppercase tracking-wider text-brand-600 dark:text-brand-400">
             Cổng lớp học
           </p>
-          <h1 className="mt-1.5 text-2xl font-bold text-slate-800 dark:text-slate-50">{OAUTH_APP_NAME}</h1>
+          <h1 className="mt-1.5 text-2xl font-bold text-ink">{OAUTH_APP_NAME}</h1>
         </div>
 
-        <form onSubmit={handleSubmit} className="card space-y-4 p-6 shadow-md ring-1 ring-brand-100/80 dark:ring-brand-500/20">
+        <form onSubmit={handleSubmit} className="card space-y-4 p-6">
           {portalHint && (
             <p className="rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-sm text-brand-800 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-100">
               Đây là cổng học sinh. Nhập mã lớp bên dưới để vào bài học.
@@ -114,13 +114,13 @@ export function HomePage() {
         <div className="mt-6 flex flex-col items-center gap-2 text-center">
           <Link
             to="/admin/login"
-            className="text-sm font-medium text-slate-400 transition hover:text-brand-600 dark:hover:text-brand-300"
+            className="text-sm font-medium text-muted transition hover:text-brand-700 dark:hover:text-brand-200"
           >
             Đăng nhập quản trị
           </Link>
           <Link
             to="/privacy"
-            className="text-xs font-medium text-slate-400 transition hover:text-brand-600 dark:hover:text-brand-300"
+            className="text-xs font-medium text-muted transition hover:text-brand-700 dark:hover:text-brand-200"
           >
             Privacy Policy
           </Link>

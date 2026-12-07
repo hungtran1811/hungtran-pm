@@ -5,6 +5,8 @@ import {
   getGoogleRedirectResult,
 } from '../services/auth.service.js';
 import { fetchAdminProfile } from '../services/admins.service.js';
+import { clearAdminUiMemory } from '../lib/adminUiState.js';
+import { invalidateAdminSnapshots } from '../lib/adminPanelData.js';
 
 const AuthContext = createContext({
   user: null,
@@ -49,6 +51,8 @@ export function AuthProvider({ children }) {
       isAdmin: Boolean(admin?.active),
       loading,
       logout: async () => {
+        clearAdminUiMemory();
+        invalidateAdminSnapshots();
         await authLogout();
         setAdmin(null);
       },

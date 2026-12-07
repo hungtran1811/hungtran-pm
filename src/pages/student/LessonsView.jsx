@@ -411,7 +411,7 @@ function LessonTabs({ contentTab, hasExercise, hasResources = false, onChange, c
           compact ? 'px-2 py-2 text-xs sm:text-sm' : 'px-2 py-2.5 text-sm sm:gap-2 sm:px-4'
         } ${
           contentTab === tab.id
-            ? 'bg-white text-brand-700 shadow-sm dark:bg-slate-900 dark:text-brand-300'
+            ? 'bg-surface text-brand-700 shadow-sm dark:text-brand-200'
             : 'text-slate-500 hover:text-slate-700 dark:text-slate-300 dark:hover:text-white'
         }`}
       >
@@ -463,7 +463,7 @@ function LessonSessionStrip({ lessons, lockedSessions = [], activeIndex, onSelec
   }, [activeIndex]);
 
   return (
-    <div className="student-sticky-below-header -mx-4 mb-4 border-b border-slate-200/80 bg-slate-50/95 px-4 py-2.5 backdrop-blur dark:border-slate-800/80 dark:bg-slate-950/95 sm:mx-0 sm:rounded-xl sm:border sm:px-3 sm:backdrop-blur-none xl:hidden">
+    <div className="student-sticky-below-header -mx-4 mb-4 border-b border-line bg-canvas/95 px-4 py-2.5 backdrop-blur sm:mx-0 sm:rounded-xl sm:border sm:px-3 sm:backdrop-blur-none xl:hidden">
       <div className="flex items-center gap-2">
         <Button
           variant="secondary"
@@ -491,7 +491,7 @@ function LessonSessionStrip({ lessons, lockedSessions = [], activeIndex, onSelec
               className={`min-h-10 min-w-12 shrink-0 rounded-xl px-3 text-sm font-semibold tabular-nums transition ${
                 itemIndex === activeIndex
                   ? 'bg-brand-600 text-white shadow-sm'
-                  : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:ring-brand-300 dark:bg-slate-900 dark:text-slate-200 dark:ring-slate-700'
+                  : 'bg-surface text-ink ring-1 ring-line hover:ring-brand-300'
               }`}
             >
               {item.sessionNumber}
@@ -573,7 +573,7 @@ function LessonSessionRail({
     >
       <div
         ref={scrollerRef}
-        className="rounded-2xl border border-slate-200 bg-white/90 p-2 shadow-sm backdrop-blur dark:border-slate-800 dark:bg-slate-900/90"
+        className="rounded-2xl border border-line bg-surface/90 p-2 shadow-sm backdrop-blur"
       >
         <div
           className={`mb-2 flex items-center ${collapsed ? 'justify-center' : 'justify-between gap-2 px-1'}`}
@@ -801,7 +801,7 @@ function LessonDetail({
       ref={focusContainerRef}
       className={
         focusMode
-          ? 'fixed inset-0 z-[60] h-[100dvh] overflow-y-auto bg-slate-50 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))] outline-none dark:bg-slate-950 sm:px-6'
+          ? 'fixed inset-0 z-[60] h-[100dvh] overflow-y-auto bg-canvas px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))] outline-none sm:px-6'
           : ''
       }
       role={focusMode ? 'dialog' : undefined}
@@ -814,7 +814,7 @@ function LessonDetail({
       tabIndex={focusMode ? -1 : undefined}
     >
       {focusMode && (
-        <div className="sticky top-0 z-20 mx-auto mb-4 max-w-[90rem] rounded-2xl border border-slate-200 bg-white/95 p-2 shadow-lg backdrop-blur dark:border-slate-700 dark:bg-slate-900/95">
+        <div className="sticky top-0 z-20 mx-auto mb-4 max-w-[90rem] rounded-2xl border border-line bg-surface/95 p-2 shadow-lg backdrop-blur dark:shadow-none">
           <div className="flex items-center gap-2">
             {showBack ? (
               <button
@@ -853,7 +853,7 @@ function LessonDetail({
             >
               <ArrowLeft className="h-4 w-4" />
             </Button>
-            <div className="flex min-w-0 flex-1 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800/70">
+            <div className="flex min-w-0 flex-1 gap-1 rounded-xl bg-soft p-1">
               <LessonTabs
                 contentTab={contentTab}
                 hasExercise={hasExercise}
@@ -890,7 +890,7 @@ function LessonDetail({
             ref={focusTriggerRef}
             type="button"
             onClick={() => setFocusMode(true)}
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 transition hover:border-brand-300 hover:text-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-brand-500/50 dark:hover:text-brand-300"
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-sm font-medium text-ink transition hover:border-brand-300 hover:text-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
           >
             <Maximize2 className="h-4 w-4" />
             Chế độ tập trung
@@ -947,7 +947,7 @@ function LessonDetail({
                     ref={focusTriggerRef}
                     type="button"
                     onClick={() => setFocusMode(true)}
-                    className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 transition hover:border-brand-300 hover:text-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-brand-500/50 dark:hover:text-brand-300"
+                    className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-sm font-medium text-ink transition hover:border-brand-300 hover:text-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
                   >
                     <Maximize2 className="h-4 w-4" />
                     Chế độ tập trung

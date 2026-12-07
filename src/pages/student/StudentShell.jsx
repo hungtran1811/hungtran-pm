@@ -56,8 +56,8 @@ export function StudentShell({
   const hasBottomNav = Boolean(bottomNavItems?.length) && (!isReadingLesson || usesPathNav);
 
   return (
-    <div className="student-portal min-h-screen bg-canvas text-ink dark:bg-slate-950 dark:text-slate-100">
-      <header className="student-header sticky top-0 z-30 border-b border-line bg-white/95 pt-[env(safe-area-inset-top)] backdrop-blur-md dark:border-slate-800 dark:bg-slate-950/95">
+    <div className="student-portal min-h-screen bg-canvas text-ink">
+      <header className="student-header sticky top-0 z-30 border-b border-line bg-surface/95 pt-[env(safe-area-inset-top)] backdrop-blur-md">
         <div
           className={`mx-auto flex min-h-[4.5rem] items-center gap-3 px-4 py-2 min-[701px]:px-7 ${SHELL_WIDTH}`}
         >
@@ -68,7 +68,7 @@ export function StudentShell({
           >
             <BrandLogo size="sm" />
             <span className="min-w-0">
-              <span className="block text-[15px] font-semibold leading-none tracking-tight text-ink dark:text-slate-100">
+              <span className="block text-[15px] font-semibold leading-none tracking-tight text-ink">
                 hungtran<span className="text-brand-600">PM</span>
               </span>
               <span
@@ -89,7 +89,7 @@ export function StudentShell({
                   aria-current={studentNavIsActive(item.to, location) ? 'page' : undefined}
                   className={`inline-flex min-h-10 items-center rounded-xl px-3 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${
                     studentNavIsActive(item.to, location)
-                      ? 'bg-brand-50 text-brand-600'
+                      ? 'bg-brand-50 text-brand-700 dark:text-brand-200'
                       : 'text-muted'
                   }`}
                 >

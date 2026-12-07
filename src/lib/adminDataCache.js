@@ -3,24 +3,47 @@ import { listStudentsByClassCodes } from '../services/students.service.js';
 
 const TTL_MS = 90_000;
 
-let cache = null;
+const entries = new Map();
+const inflight = new Map();
 
-export function invalidateAdminDataCache() {
-  cache = null;
+function cacheKey(activeStudentsOnly) {
+  return activeStudentsOnly ? 'active' : 'all';
 }
 
-/** One-shot admin base data with short TTL to cut repeat reads across pages. */
-export async function fetchAdminBaseData({ force = false, activeStudentsOnly = true } = {}) {
-  if (!force && cache && Date.now() - cache.fetchedAt < TTL_MS) {
-    return cache;
-  }
+export function invalidateAdminDataCache() {
+  entries.clear();
+  inflight.clear();
+}
 
+async function loadAdminBaseData(activeStudentsOnly) {
   const classes = await listClasses();
   const studentClassCodes = classes
     .filter((c) => isOperationalClassStatus(c.status) || c.status === 'archived')
     .map((c) => c.classCode);
   const students = await listStudentsByClassCodes(studentClassCodes, { activeOnly: activeStudentsOnly });
+  return { classes, students, fetchedAt: Date.now(), activeStudentsOnly };
+}
 
-  cache = { classes, students, fetchedAt: Date.now() };
-  return cache;
+/** One-shot admin base data with short TTL to cut repeat reads across pages. */
+export async function fetchAdminBaseData({ force = false, activeStudentsOnly = true } = {}) {
+  const key = cacheKey(activeStudentsOnly);
+  const cached = entries.get(key);
+  if (!force && cached && Date.now() - cached.fetchedAt < TTL_MS) {
+    return cached;
+  }
+  if (!force && inflight.has(key)) {
+    return inflight.get(key);
+  }
+
+  const pending = loadAdminBaseData(activeStudentsOnly)
+    .then((entry) => {
+      entries.set(key, entry);
+      return entry;
+    })
+    .finally(() => {
+      if (inflight.get(key) === pending) inflight.delete(key);
+    });
+
+  if (!force) inflight.set(key, pending);
+  return pending;
 }

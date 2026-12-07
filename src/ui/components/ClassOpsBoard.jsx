@@ -32,12 +32,12 @@ function cardAccentClass(row) {
 
 function RatioValue({ text, missing = false }) {
   if (text === '—') {
-    return <span className="text-slate-400">—</span>;
+    return <span className="text-muted">—</span>;
   }
   return (
     <span
       className={`tabular-nums font-medium ${
-        missing ? 'text-amber-700 dark:text-amber-300' : 'text-slate-800 dark:text-slate-100'
+        missing ? 'text-warn' : 'text-ink'
       }`}
     >
       {text}
@@ -51,9 +51,9 @@ function ClassTitle({ row }) {
       to={row.reportsHref}
       className="block min-w-0 rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
     >
-      <span className="font-medium text-brand-600 hover:underline dark:text-brand-300">{row.classCode}</span>
+      <span className="font-medium text-brand-700 hover:underline dark:text-brand-200">{row.classCode}</span>
       {row.className ? (
-        <span className="mt-0.5 block truncate text-xs text-slate-500 dark:text-slate-400">{row.className}</span>
+        <span className="mt-0.5 block truncate text-xs text-muted">{row.className}</span>
       ) : null}
     </Link>
   );
@@ -67,7 +67,7 @@ function DriveFolderLink({ folderId }) {
       href={href}
       target="_blank"
       rel="noreferrer"
-      className="inline-flex items-center gap-1 text-xs font-medium text-brand-600 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:text-brand-300"
+      className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:text-brand-200"
     >
       Drive
       <ExternalLink className="h-3 w-3" />
@@ -79,7 +79,7 @@ function SupportValue({ count }) {
   if (count > 0) {
     return <Badge tone="red">{count}</Badge>;
   }
-  return <span className="tabular-nums text-slate-400">0</span>;
+  return <span className="tabular-nums text-muted">0</span>;
 }
 
 function FileValue({ row }) {
@@ -100,27 +100,27 @@ function ClassOpsCard({ row, driveEnabled }) {
         <ClassTitle row={row} />
         <Badge tone={row.badge?.tone || 'green'}>{row.badge?.label || 'OK'}</Badge>
       </div>
-      <p className="text-sm text-slate-600 dark:text-slate-300">{phaseSessionText(row)}</p>
+      <p className="text-sm text-muted">{phaseSessionText(row)}</p>
       <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
         <div>
-          <dt className="text-xs text-slate-500">HS</dt>
-          <dd className="tabular-nums font-medium text-slate-800 dark:text-slate-100">{row.students}</dd>
+          <dt className="text-xs text-muted">HS</dt>
+          <dd className="tabular-nums font-medium text-ink">{row.students}</dd>
         </div>
         <div>
-          <dt className="text-xs text-slate-500">Hỗ trợ</dt>
+          <dt className="text-xs text-muted">Hỗ trợ</dt>
           <dd className="mt-0.5">
             <SupportValue count={row.needSupport} />
           </dd>
         </div>
         <div>
-          <dt className="text-xs text-slate-500">Báo cáo</dt>
+          <dt className="text-xs text-muted">Báo cáo</dt>
           <dd>
             <RatioValue text={formatReportRatio(row)} missing={row.reportMissing > 0} />
           </dd>
         </div>
         {driveEnabled ? (
           <div>
-            <dt className="text-xs text-slate-500">File buổi này</dt>
+            <dt className="text-xs text-muted">File buổi này</dt>
             <dd className="mt-0.5">
               <FileValue row={row} />
             </dd>
@@ -129,7 +129,7 @@ function ClassOpsCard({ row, driveEnabled }) {
       </dl>
       <Link
         to={row.reportsHref}
-        className="inline-flex min-h-10 items-center gap-1 text-sm font-medium text-brand-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:text-brand-300"
+        className="inline-flex min-h-10 items-center gap-1 text-sm font-medium text-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:text-brand-200"
       >
         Mở báo cáo
         <ChevronRight className="h-4 w-4" />
@@ -141,7 +141,7 @@ function ClassOpsCard({ row, driveEnabled }) {
 export function OpsAttentionList({ items, hasOpenClasses }) {
   if (!hasOpenClasses) {
     return (
-      <p className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+      <p className="rounded-2xl border border-line bg-surface px-4 py-3 text-sm text-muted">
         Chưa có lớp đang mở.
       </p>
     );
@@ -156,19 +156,19 @@ export function OpsAttentionList({ items, hasOpenClasses }) {
   }
 
   return (
-    <ul className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
+    <ul className="overflow-hidden rounded-2xl border border-line bg-surface">
       {items.map((item) => (
-        <li key={`${item.classCode}-${item.id}`} className="border-b border-slate-100 last:border-b-0 dark:border-slate-800">
+        <li key={`${item.classCode}-${item.id}`} className="border-b border-line last:border-b-0">
           <Link
             to={item.href}
-            className="flex items-center gap-3 px-3 py-2.5 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500/40 dark:hover:bg-slate-800/50"
+            className="flex items-center gap-3 px-3 py-2.5 transition hover:bg-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500/40"
           >
             <Badge tone={item.tone}>{item.label}</Badge>
             <div className="min-w-0 flex-1">
-              <p className="truncate font-medium text-slate-800 dark:text-slate-100">{item.classCode}</p>
-              <p className="truncate text-xs text-slate-500 dark:text-slate-400">{item.detail}</p>
+              <p className="truncate font-medium text-ink">{item.classCode}</p>
+              <p className="truncate text-xs text-muted">{item.detail}</p>
             </div>
-            <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+            <ChevronRight className="h-4 w-4 shrink-0 text-muted" />
           </Link>
         </li>
       ))}
@@ -194,32 +194,32 @@ export function ClassOpsBoard({ rows, driveEnabled = false }) {
         ))}
       </div>
 
-      <div className="hidden overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700 lg:block">
+      <div className="hidden overflow-hidden rounded-2xl border border-line bg-surface lg:block">
         <div className="max-h-[min(640px,calc(100vh-16rem))] overflow-y-auto">
           <table className="w-full text-left text-sm">
-            <thead className="sticky top-0 z-10 bg-white dark:bg-slate-900">
-              <tr className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500 dark:border-slate-700">
-                <th className="bg-white px-3 py-2.5 dark:bg-slate-900">Lớp</th>
-                <th className="bg-white px-3 py-2.5 dark:bg-slate-900">Buổi</th>
-                <th className="bg-white px-3 py-2.5 dark:bg-slate-900">HS</th>
-                <th className="bg-white px-3 py-2.5 dark:bg-slate-900">Hỗ trợ</th>
-                <th className="bg-white px-3 py-2.5 dark:bg-slate-900">Báo cáo</th>
+            <thead className="sticky top-0 z-10 bg-soft">
+              <tr className="border-b border-line text-xs font-medium text-muted">
+                <th className="bg-soft px-3 py-2.5">Lớp</th>
+                <th className="bg-soft px-3 py-2.5">Buổi</th>
+                <th className="bg-soft px-3 py-2.5">HS</th>
+                <th className="bg-soft px-3 py-2.5">Hỗ trợ</th>
+                <th className="bg-soft px-3 py-2.5">Báo cáo</th>
                 {driveEnabled ? (
-                  <th className="bg-white px-3 py-2.5 dark:bg-slate-900">File</th>
+                  <th className="bg-soft px-3 py-2.5">File</th>
                 ) : null}
-                <th className="bg-white px-3 py-2.5 dark:bg-slate-900">Tình trạng</th>
+                <th className="bg-soft px-3 py-2.5">Tình trạng</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((row) => (
                 <tr
                   key={row.classCode}
-                  className={`border-b border-slate-100 dark:border-slate-800 ${rowSurfaceClass(row)}`}
+                  className={`border-b border-line ${rowSurfaceClass(row)}`}
                 >
                   <td className="px-3 py-2.5">
                     <ClassTitle row={row} />
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2.5 text-slate-700 dark:text-slate-200">
+                  <td className="whitespace-nowrap px-3 py-2.5 text-ink">
                     {phaseSessionText(row)}
                   </td>
                   <td className="px-3 py-2.5 tabular-nums">{row.students}</td>

@@ -12,18 +12,26 @@ function focusInitialField(panel) {
   (field || fallback)?.focus?.();
 }
 
-export function Modal({ open, onClose, title, children, footer, size = 'md' }) {
+export function Modal({ open, onClose, title, children, footer, size = 'md', busy = false }) {
   const titleId = useId();
   const panelRef = useRef(null);
   const previousFocusRef = useRef(null);
   const onCloseRef = useRef(onClose);
+  const busyRef = useRef(busy);
   onCloseRef.current = onClose;
+  busyRef.current = busy;
+
+  const requestClose = () => {
+    if (busyRef.current) return;
+    onCloseRef.current?.();
+  };
 
   useEffect(() => {
     if (!open) return undefined;
     previousFocusRef.current = document.activeElement;
     const onKey = (e) => {
       if (e.key === 'Escape') {
+        if (busyRef.current) return;
         onCloseRef.current?.();
         return;
       }
@@ -66,7 +74,7 @@ export function Modal({ open, onClose, title, children, footer, size = 'md' }) {
     <div className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4">
       <div
         className="absolute inset-0 cursor-pointer bg-slate-900/50 backdrop-blur-sm"
-        onClick={onClose}
+        onClick={requestClose}
         aria-hidden="true"
       />
       <div
@@ -74,19 +82,20 @@ export function Modal({ open, onClose, title, children, footer, size = 'md' }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby={title ? titleId : undefined}
-        className={`relative z-10 flex max-h-[95vh] w-full ${sizes[size] || sizes.md} flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl dark:bg-slate-900`}
+        className={`relative z-10 flex max-h-[95vh] w-full ${sizes[size] || sizes.md} flex-col overflow-hidden rounded-t-2xl border border-line bg-surface text-ink shadow-2xl sm:rounded-2xl dark:shadow-none`}
       >
         {title && (
-          <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4 dark:border-slate-800">
-            <h3 id={titleId} className="text-lg font-medium text-slate-800 dark:text-slate-100">
+          <div className="flex items-center justify-between border-b border-line px-5 py-4">
+            <h3 id={titleId} className="text-lg font-medium text-ink">
               {title}
             </h3>
             <button
               type="button"
               data-dialog-close=""
               tabIndex={-1}
-              onClick={onClose}
-              className="rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800"
+              onClick={requestClose}
+              disabled={busy}
+              className="rounded-lg p-1 text-muted transition hover:bg-soft hover:text-ink"
               aria-label="Đóng"
             >
               <X className="h-5 w-5" />
@@ -95,7 +104,7 @@ export function Modal({ open, onClose, title, children, footer, size = 'md' }) {
         )}
         <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
         {footer && (
-          <div className="flex justify-end gap-2 border-t border-slate-200 px-5 py-4 dark:border-slate-800">
+          <div className="flex justify-end gap-2 border-t border-line px-5 py-4">
             {footer}
           </div>
         )}

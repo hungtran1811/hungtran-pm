@@ -2,6 +2,7 @@ import { FEATURE_DRIVE_SUBMISSION_ENABLED } from '../config/features.js';
 import { listKnowledgeReportsByClass } from '../services/knowledgeReports.service.js';
 import { loadLatestReportsForStudents } from '../services/reports.service.js';
 import { listLatestSubmissionsByClassLesson } from '../services/submissions.service.js';
+import { listClasses } from '../services/classes.service.js';
 import { fetchAdminBaseData, invalidateAdminDataCache } from './adminDataCache.js';
 import { collectSettledSubmissions } from './dashboardStats.js';
 
@@ -22,9 +23,8 @@ export function invalidateAdminSnapshots() {
   dashboardOpsCache = null;
 }
 
-export async function loadAdminClasses({ force = false } = {}) {
-  const base = await fetchAdminBaseData({ force });
-  return base.classes;
+export async function loadAdminClasses() {
+  return listClasses();
 }
 
 export async function loadReportsPanelSnapshot(
@@ -70,10 +70,10 @@ export async function loadFeedbackPanelSnapshot(classCodes, { force = false } = 
   return { classes: base.classes, students, reports };
 }
 
-function activeClassCodesKey(classes = []) {
+export function dashboardOpsCacheKey(classes = []) {
   return classes
     .filter((cls) => cls.status === 'active')
-    .map((cls) => cls.classCode)
+    .map((cls) => `${cls.classCode}:${Number(cls.curriculumCurrentSession || 0)}`)
     .sort()
     .join('|');
 }
@@ -99,7 +99,7 @@ async function loadActiveClassSubmissions(classes = []) {
 
 export async function loadDashboardOpsSnapshot({ force = false } = {}) {
   const base = await fetchAdminBaseData({ force });
-  const cacheKey = activeClassCodesKey(base.classes);
+  const cacheKey = dashboardOpsCacheKey(base.classes);
   if (
     !force
     && dashboardOpsCache

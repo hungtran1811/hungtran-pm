@@ -20,7 +20,7 @@ export function StudentBottomNav({ items, activeId, onSelect }) {
 
   return (
     <nav
-      className="student-bottom-nav fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white/95 backdrop-blur-md dark:border-slate-800/90 dark:bg-slate-950/95"
+      className="student-bottom-nav fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 backdrop-blur-md"
       aria-label="Điều hướng nhanh"
     >
       <div className="mx-auto flex max-w-[90rem]">
@@ -29,12 +29,12 @@ export function StudentBottomNav({ items, activeId, onSelect }) {
           const className = (active) =>
             `flex min-h-[3.25rem] flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 px-1 py-2 text-[10px] font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${
               active
-                ? 'text-brand-600 dark:text-brand-300'
-                : 'text-slate-500 dark:text-slate-400'
+                ? 'text-brand-700 dark:text-brand-200'
+                : 'text-muted'
             }`;
           const body = (active) => (
             <>
-              <Icon className={`h-5 w-5 ${active ? 'text-brand-600 dark:text-brand-300' : ''}`} />
+              <Icon className={`h-5 w-5 ${active ? 'text-brand-700 dark:text-brand-200' : ''}`} />
               <span className="max-w-full truncate">{item.label}</span>
             </>
           );

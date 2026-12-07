@@ -55,7 +55,7 @@ function ShellNav({ onNavigate, variant = 'bar' }) {
     <nav
       className={
         variant === 'bottom'
-          ? 'fixed inset-x-0 bottom-0 z-40 flex border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md min-[701px]:hidden dark:border-slate-800 dark:bg-slate-950/95'
+          ? 'fixed inset-x-0 bottom-0 z-40 flex border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md min-[701px]:hidden'
           : 'hidden min-w-0 items-center gap-1 min-[701px]:flex'
       }
       aria-label={variant === 'bottom' ? 'Điều hướng trên điện thoại' : 'Điều hướng chính'}
@@ -66,10 +66,10 @@ function ShellNav({ onNavigate, variant = 'bar' }) {
         const className =
           variant === 'bottom'
             ? `flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[10px] font-medium leading-tight ${
-                active ? 'text-brand-600' : 'text-muted'
+                active ? 'text-brand-700 dark:text-brand-200' : 'text-muted'
               }`
             : `inline-flex min-h-10 items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-medium ${
-                active ? 'bg-brand-50 text-brand-600' : 'text-muted hover:bg-brand-50/70 hover:text-ink'
+                active ? 'bg-brand-50 text-brand-700 dark:text-brand-200' : 'text-muted hover:bg-brand-50/70 hover:text-ink'
               }`;
         return (
           <NavLink
@@ -119,8 +119,8 @@ export function AppShell({ title, actions, children }) {
   };
 
   return (
-    <div className="admin-app min-h-screen bg-canvas text-ink dark:bg-slate-950 dark:text-slate-100">
-      <header className="sticky top-0 z-30 border-b border-line bg-white/95 backdrop-blur-md dark:border-slate-800 dark:bg-slate-950/95">
+    <div className="admin-app min-h-screen bg-canvas text-ink">
+      <header className="sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur-md">
         <div className="mx-auto flex min-h-[4.5rem] max-w-[1480px] items-center gap-3 px-4 min-[701px]:gap-5 min-[701px]:px-7">
           <NavLink to="/admin" end className="flex min-w-0 shrink-0 items-center gap-2.5" aria-label="hungtranPM">
             <BrandLogo size="sm" />
@@ -140,11 +140,11 @@ export function AppShell({ title, actions, children }) {
               {accountInitials(admin?.email)}
             </button>
             {accountOpen ? (
-              <div className="absolute right-0 top-full z-40 mt-2 w-64 rounded-[17px] border border-line bg-white p-2 shadow-[0_12px_32px_rgba(28,32,78,0.08)] dark:border-slate-700 dark:bg-slate-900">
+              <div className="absolute right-0 top-full z-40 mt-2 w-64 rounded-2xl border border-line bg-surface p-2 shadow-[0_8px_24px_#1b21430d] dark:shadow-none">
                 <p className="truncate px-2 py-1.5 text-xs text-muted">{admin?.email}</p>
                 <NavLink
                   to="/admin/analytics"
-                  className="flex min-h-10 items-center gap-2 rounded-xl px-2 text-sm hover:bg-brand-50 dark:hover:bg-slate-800"
+                  className="flex min-h-10 items-center gap-2 rounded-xl px-2 text-sm hover:bg-soft"
                   onClick={() => setAccountOpen(false)}
                 >
                   <BarChart3 className="h-4 w-4" aria-hidden="true" />
@@ -152,7 +152,7 @@ export function AppShell({ title, actions, children }) {
                 </NavLink>
                 <NavLink
                   to="/admin/settings"
-                  className="flex min-h-10 items-center gap-2 rounded-xl px-2 text-sm hover:bg-brand-50 dark:hover:bg-slate-800"
+                  className="flex min-h-10 items-center gap-2 rounded-xl px-2 text-sm hover:bg-soft"
                   onClick={() => setAccountOpen(false)}
                 >
                   <Settings className="h-4 w-4" aria-hidden="true" />
@@ -173,7 +173,7 @@ export function AppShell({ title, actions, children }) {
 
       <main className="mx-auto min-w-0 max-w-[1480px] overflow-x-clip px-4 py-6 pb-24 min-[701px]:px-7 min-[701px]:pb-8">
         <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-          <h1 className="text-[1.45rem] font-semibold tracking-tight text-ink min-[701px]:text-[1.9rem] dark:text-slate-50">
+          <h1 className="text-[1.45rem] font-semibold tracking-tight text-ink min-[701px]:text-[1.9rem]">
             {title}
           </h1>
           {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
@@ -184,7 +184,7 @@ export function AppShell({ title, actions, children }) {
               to="/admin/classes"
               className={({ isActive }) =>
                 `inline-flex min-h-10 items-center rounded-xl px-3 text-sm font-medium ${
-                  isActive ? 'bg-brand-50 text-brand-600' : 'text-muted hover:bg-white'
+                  isActive ? 'bg-brand-50 text-brand-700 dark:text-brand-200' : 'text-muted hover:bg-soft'
                 }`
               }
             >
@@ -194,7 +194,7 @@ export function AppShell({ title, actions, children }) {
               to="/admin/lessons"
               className={({ isActive }) =>
                 `inline-flex min-h-10 items-center rounded-xl px-3 text-sm font-medium ${
-                  isActive ? 'bg-brand-50 text-brand-600' : 'text-muted hover:bg-white'
+                  isActive ? 'bg-brand-50 text-brand-700 dark:text-brand-200' : 'text-muted hover:bg-soft'
                 }`
               }
             >

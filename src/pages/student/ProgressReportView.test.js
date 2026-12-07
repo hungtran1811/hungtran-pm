@@ -99,11 +99,11 @@ describe('ProgressReportView original pickers', () => {
     const kiemThu = [...container.querySelectorAll('[role="option"]')].find(
       (el) => el.textContent.includes('Kiểm thử sản phẩm'),
     );
-    expect(kiemThu?.className).toContain('bg-amber-100');
+    expect(kiemThu?.className).toContain('bg-warn-bg');
     await act(async () => {
       kiemThu.click();
     });
     expect(stageTrigger.textContent).toContain('Kiểm thử sản phẩm');
-    expect(stageTrigger.className).toContain('bg-amber-100');
+    expect(stageTrigger.className).toContain('bg-warn-bg');
   });
 });

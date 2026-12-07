@@ -26,7 +26,7 @@ export function Field({ label, hint, error, required, children, id: idProp, clas
       )}
       {control}
       {hint && !error && (
-        <span id={hintId} className="mt-1 block text-xs text-slate-500">
+        <span id={hintId} className="mt-1 block text-xs text-muted">
           {hint}
         </span>
       )}

@@ -5,10 +5,18 @@
 
 @theme {
   --color-canvas: #f5f6fb;
+  --color-surface: #ffffff;
+  --color-soft: #f8f8fc;
   --color-ink: #181c34;
-  --color-muted: #777e98;
+  --color-muted: #626b85;
   --color-line: #e5e7f1;
   --color-navy: #1b2143;
+  --color-good: #187752;
+  --color-good-bg: #e8f6ee;
+  --color-warn: #93600c;
+  --color-warn-bg: #fff4da;
+  --color-bad: #b22e44;
+  --color-bad-bg: #fcebef;
   --color-brand-50: #f1efff;
   --color-brand-100: #e4e0ff;
   --color-brand-200: #cdc6ff;
@@ -42,8 +50,24 @@
     text-rendering: optimizeLegibility;
   }
 
+  .dark {
+    --color-canvas: #101322;
+    --color-surface: #181d30;
+    --color-soft: #20263b;
+    --color-ink: #f2f3fb;
+    --color-muted: #a7b0ca;
+    --color-line: #30364e;
+    --color-brand-50: #2c2850;
+    --color-good: #91dfb5;
+    --color-good-bg: #19382c;
+    --color-warn: #f4d08a;
+    --color-warn-bg: #3c3022;
+    --color-bad: #ffabb9;
+    --color-bad-bg: #462936;
+  }
+
   .dark body {
-    @apply bg-slate-950 text-slate-100;
+    @apply bg-canvas text-ink;
   }
 
   * {
@@ -380,11 +404,11 @@
 
 @layer components {
   .card {
-    @apply max-w-full rounded-[17px] border border-line bg-white shadow-[0_12px_32px_rgba(28,32,78,0.045)] dark:border-slate-800 dark:bg-slate-900 dark:shadow-none;
+    @apply max-w-full rounded-2xl border border-line bg-surface text-ink shadow-[0_2px_5px_#1b214305,0_8px_24px_#1b214305] dark:shadow-none;
   }
 
   .surface-hover {
-    @apply transition duration-200 motion-safe:hover:-translate-y-0.5 motion-safe:hover:border-brand-300 motion-safe:hover:shadow-[0_16px_36px_rgba(28,32,78,0.09)] dark:motion-safe:hover:border-brand-400/50;
+    @apply transition duration-150 motion-safe:hover:-translate-y-0.5 motion-safe:hover:border-brand-300 motion-safe:hover:shadow-[0_8px_24px_#1b21430d] dark:motion-safe:hover:border-brand-400/50 dark:motion-safe:hover:shadow-none;
   }
 
   .card-prose {
@@ -392,15 +416,15 @@
   }
 
   .input-base {
-    @apply w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500;
+    @apply min-h-10 w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink shadow-sm outline-none transition placeholder:text-muted focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30 disabled:cursor-not-allowed disabled:opacity-60;
   }
 
   .label-base {
-    @apply mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300;
+    @apply mb-1.5 block text-sm font-medium text-ink;
   }
 
   .admin-app {
-    @apply text-[15px] font-normal leading-relaxed text-slate-800 dark:text-slate-100;
+    @apply text-[15px] font-normal leading-relaxed text-ink;
   }
 
   .admin-app h2 {

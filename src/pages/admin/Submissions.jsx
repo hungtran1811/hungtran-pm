@@ -23,7 +23,7 @@ import { listCurriculumPrograms } from '../../services/curriculum.service.js';
 import { listSubmissionsByClass } from '../../services/submissions.service.js';
 
 const driveLinkClass =
-  'inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:border-brand-300 hover:text-brand-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-brand-500/50 dark:hover:text-brand-300';
+  'inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-ink transition hover:border-brand-300 hover:text-brand-700';
 
 export function SubmissionsPage() {
   const toast = useToast();

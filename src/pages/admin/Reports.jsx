@@ -75,7 +75,7 @@ function FilterChip({ active, onClick, children, title }) {
       className={`inline-flex min-h-10 shrink-0 cursor-pointer items-center rounded-xl px-3 text-sm font-medium transition ${
         active
           ? 'bg-brand-600 text-white shadow-sm'
-          : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
+          : 'bg-soft text-muted hover:bg-line'
       }`}
     >
       {children}
@@ -575,12 +575,12 @@ export function ReportsPanel({
               showStudentCount
             />
             {selectedClassDoc && !isAllClasses && selectedClassDoc.courseHistory?.length ? (
-              <label className="flex flex-wrap items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+              <label className="flex flex-wrap items-center gap-2 text-sm text-muted">
                 <span>Khóa học</span>
                 <select
                   value={courseFilter}
                   onChange={(event) => setCourseFilter(event.target.value)}
-                  className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-slate-900"
+                  className="min-h-10 rounded-xl border border-line bg-surface px-3"
                 >
                   <option value="current">{selectedProgram?.name || 'Đang học'}</option>
                   {selectedClassDoc.courseHistory.map((item, index) => (

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Plus, School } from 'lucide-react';
 import { AppShell } from '../../ui/components/AppShell.jsx';
@@ -38,6 +38,7 @@ import { UnderstandingDots } from '../../ui/components/SubmissionDisplay.jsx';
 import { useSettings } from '../../state/settings.store.jsx';
 import { getErrorMessage } from '../../lib/firestore.js';
 import { filterClassesBySubject, subjectsWithClasses } from '../../lib/subjectGroups.js';
+import { classesListMessage, readClassesView, writeClassesView } from '../../lib/adminUiState.js';
 import { CodeSubmissionsPurgePanel } from '../../ui/components/CodeSubmissionsPurgePanel.jsx';
 import { FEATURE_KNOWLEDGE_FEEDBACK_ENABLED, FEATURE_CODE_UPLOAD_ENABLED } from '../../config/features.js';
 import { getPublicBaseUrl } from '../../config/publicUrl.js';
@@ -63,18 +64,55 @@ const EMPTY_FORM = {
   finalMode: 'project',
 };
 
+function ClassListEmpty({ message, onCreate, onRetry }) {
+  if (message.kind === 'error') {
+    return (
+      <EmptyState
+        icon={<School className="h-7 w-7" />}
+        title={message.title}
+        description={message.description}
+        action={<Button onClick={onRetry}>Thử lại</Button>}
+      />
+    );
+  }
+  if (message.kind === 'filter') {
+    return (
+      <EmptyState
+        icon={<School className="h-7 w-7" />}
+        title={message.title}
+      />
+    );
+  }
+  return (
+    <EmptyState
+      icon={<School className="h-7 w-7" />}
+      title={message.title}
+      action={
+        message.title === 'Chưa có lớp đang hoạt động' ? (
+          <Button onClick={onCreate}>
+            <Plus className="h-4 w-4" />
+            Thêm lớp
+          </Button>
+        ) : null
+      }
+    />
+  );
+}
+
 export function ClassesPage() {
   const toast = useToast();
   const [classes, setClasses] = useState([]);
   const [programs, setPrograms] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [editing, setEditing] = useState(null);
   const [showForm, setShowForm] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
-  const [tab, setTab] = useState('active');
-  const [subjectFilter, setSubjectFilter] = useState('all');
-  const [classSearch, setClassSearch] = useState('');
+  const [tab, setTab] = useState(() => readClassesView().tab);
+  const [subjectFilter, setSubjectFilter] = useState(() => readClassesView().subject);
+  const [classSearch, setClassSearch] = useState(() => readClassesView().search);
   const [feedbacksByClass, setFeedbacksByClass] = useState({});
 
   const reloadPrograms = async () => {
@@ -86,21 +124,27 @@ export function ClassesPage() {
   };
 
   useEffect(() => {
+    writeClassesView({ tab, subject: subjectFilter, search: classSearch });
+  }, [tab, subjectFilter, classSearch]);
+
+  useEffect(() => {
     setLoading(true);
+    setLoadError('');
     const unsubscribe = subscribeClasses(
       (classList) => {
         setClasses(classList);
+        setLoadError('');
         setLoading(false);
       },
       (error) => {
-        toast.error(getErrorMessage(error));
+        setLoadError(getErrorMessage(error));
         setLoading(false);
       },
     );
     reloadPrograms();
     return unsubscribe;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [loadAttempt]);
 
   const openCreate = () => {
     setEditing(null);
@@ -152,18 +196,19 @@ export function ClassesPage() {
     [tabClasses, programsById],
   );
 
+  const searchQuery = tabClasses.length > 8 ? classSearch.trim().toLowerCase() : '';
+
   const visibleClasses = useMemo(() => {
     let list = filterClassesBySubject(tabClasses, subjectFilter, programsById);
-    const q = classSearch.trim().toLowerCase();
-    if (q) {
+    if (searchQuery) {
       list = list.filter(
         (c) =>
-          c.classCode.toLowerCase().includes(q) ||
-          String(c.className || '').toLowerCase().includes(q),
+          c.classCode.toLowerCase().includes(searchQuery) ||
+          String(c.className || '').toLowerCase().includes(searchQuery),
       );
     }
     return list;
-  }, [tabClasses, subjectFilter, programsById, classSearch]);
+  }, [tabClasses, subjectFilter, programsById, searchQuery]);
 
   const visibleClassCodes = useMemo(
     () => visibleClasses.map((c) => c.classCode).join('|'),
@@ -208,7 +253,7 @@ export function ClassesPage() {
       }
     >
       <div className="mb-5 space-y-3">
-        <div className="inline-flex rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+        <div className="inline-flex rounded-xl bg-soft p-1">
           <TabButton active={tab === 'active'} onClick={() => setTab('active')}>
             Đang hoạt động ({activeClasses.length})
           </TabButton>
@@ -230,6 +275,15 @@ export function ClassesPage() {
         </div>
       </div>
 
+      {loadError && !loading && visibleClasses.length > 0 ? (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-bad-bg px-4 py-3 text-sm text-bad">
+          <p>{loadError}</p>
+          <Button size="sm" variant="secondary" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>
+            Thử lại
+          </Button>
+        </div>
+      ) : null}
+
       {FEATURE_CODE_UPLOAD_ENABLED && tab === 'archived' && (
         <CodeSubmissionsPurgePanel classes={classes} />
       )}
@@ -237,17 +291,14 @@ export function ClassesPage() {
       {loading ? (
         <SkeletonRows count={4} />
       ) : visibleClasses.length === 0 ? (
-        <EmptyState
-          icon={<School className="h-7 w-7" />}
-          title={tab === 'active' ? 'Chưa có lớp đang hoạt động' : 'Chưa có lớp lưu trữ'}
-          action={
-            tab === 'active' ? (
-              <Button onClick={openCreate}>
-                <Plus className="h-4 w-4" />
-                Thêm lớp
-              </Button>
-            ) : null
-          }
+        <ClassListEmpty
+          message={classesListMessage({
+            loadError,
+            tab,
+            filteredByQuery: !loadError && (subjectFilter !== 'all' || Boolean(searchQuery)),
+          })}
+          onCreate={openCreate}
+          onRetry={() => setLoadAttempt((attempt) => attempt + 1)}
         />
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -308,8 +359,8 @@ function TabButton({ active, onClick, children }) {
       onClick={onClick}
       className={`rounded-lg px-4 py-1.5 text-sm font-medium transition ${
         active
-          ? 'bg-white text-brand-700 shadow-sm dark:bg-slate-900 dark:text-brand-200'
-          : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+          ? 'bg-surface text-brand-700 shadow-sm dark:text-brand-200'
+          : 'text-muted hover:text-ink'
       }`}
     >
       {children}
@@ -343,6 +394,7 @@ function ClassDetailModal({ cls, program, onClose, onEdit, onDelete }) {
     setSavingSession(true);
     try {
       await setClassCurrentSession(cls.classCode, sessionNumber);
+      invalidateAdminSnapshots();
       toast.success(
         sessionNumber <= 1
           ? 'Học sinh vào thẳng buổi 1.'
@@ -407,7 +459,7 @@ function ClassDetailModal({ cls, program, onClose, onEdit, onDelete }) {
                     ? 'bg-brand-600 text-white'
                     : session.state === 'opened'
                       ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-200'
-                      : 'bg-slate-100 text-slate-500 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
+                      : 'bg-soft text-muted hover:bg-line'
                 }`}
                 title={
                   session.state === 'current'
@@ -441,6 +493,7 @@ function StudiedCourseModal({ cls, programs, onClose }) {
   const [sessionsTaught, setSessionsTaught] = useState('8');
   const [saving, setSaving] = useState(false);
   const [removing, setRemoving] = useState(-1);
+  const savingRef = useRef(false);
   const selected = programs.find((item) => item.id === programId) || null;
 
   const addCourse = async () => {
@@ -448,6 +501,8 @@ function StudiedCourseModal({ cls, programs, onClose }) {
       toast.error('Hãy chọn khóa học.');
       return;
     }
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     try {
       await addStudiedCourse(cls.classCode, { program: selected, sessionsTaught });
@@ -456,6 +511,7 @@ function StudiedCourseModal({ cls, programs, onClose }) {
     } catch (error) {
       toast.error(getErrorMessage(error));
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -475,12 +531,13 @@ function StudiedCourseModal({ cls, programs, onClose }) {
   return (
     <Modal
       open
+      busy={saving || removing >= 0}
       onClose={onClose}
       title={`Khóa đã học · ${cls.classCode}`}
       size="lg"
       footer={(
         <>
-          <Button variant="secondary" onClick={onClose}>Đóng</Button>
+          <Button variant="secondary" onClick={onClose} disabled={saving || removing >= 0}>Đóng</Button>
           <Button onClick={addCourse} loading={saving}>Thêm khóa</Button>
         </>
       )}
@@ -562,10 +619,10 @@ function ClassCard({
         >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="truncate text-base font-semibold text-slate-800 dark:text-slate-100">
+          <h3 className="truncate text-base font-semibold text-ink">
             {cls.classCode}
           </h3>
-          <p className="truncate text-xs text-slate-400">{cls.className || 'Chưa có khóa học'}</p>
+          <p className="truncate text-xs text-muted">{cls.className || 'Chưa có khóa học'}</p>
         </div>
         <div className="flex flex-col items-end gap-1">
           <Badge tone={STATUS_TONES[cls.status]}>{CLASS_STATUS_LABELS[cls.status] || cls.status}</Badge>
@@ -575,22 +632,22 @@ function ClassCard({
 
       <dl className="mt-4 space-y-1.5 text-sm">
         <div className="flex justify-between">
-          <dt className="text-slate-400">Giai đoạn</dt>
-          <dd className="font-medium text-slate-700 dark:text-slate-200">
+          <dt className="text-muted">Giai đoạn</dt>
+          <dd className="font-medium text-ink">
             {CURRICULUM_PHASE_LABELS[cls.curriculumPhase] || cls.curriculumPhase}
           </dd>
         </div>
         <div className="flex justify-between">
-          <dt className="text-slate-400">Buổi hiện tại</dt>
-          <dd className="font-medium text-slate-700 dark:text-slate-200">{cls.curriculumCurrentSession}</dd>
+          <dt className="text-muted">Buổi hiện tại</dt>
+          <dd className="font-medium text-ink">{cls.curriculumCurrentSession}</dd>
         </div>
         <div className="flex justify-between">
-          <dt className="text-slate-400">Học sinh</dt>
-          <dd className="font-medium text-slate-700 dark:text-slate-200">{cls.studentCount}</dd>
+          <dt className="text-muted">Học sinh</dt>
+          <dd className="font-medium text-ink">{cls.studentCount}</dd>
         </div>
         {FEATURE_KNOWLEDGE_FEEDBACK_ENABLED && (
           <div className="flex items-center justify-between gap-2">
-            <dt className="text-slate-400">Hiểu bài TB</dt>
+            <dt className="text-muted">Hiểu bài TB</dt>
             <dd className="flex flex-col items-end gap-1">
               {avgUnderstanding != null ? (
                 <>
@@ -610,7 +667,7 @@ function ClassCard({
                   <UnderstandingDots level={Math.round(avgUnderstanding)} />
                 </>
               ) : (
-                <span className="font-medium text-slate-400">—</span>
+                <span className="font-medium text-muted">—</span>
               )}
             </dd>
           </div>
@@ -619,27 +676,27 @@ function ClassCard({
           && Number(cls.curriculumCurrentSession) > 0
           && sessionAvgUnderstanding != null && (
           <div className="flex justify-between">
-            <dt className="text-slate-400">Buổi {cls.curriculumCurrentSession}</dt>
-            <dd className="font-medium text-slate-700 dark:text-slate-200">
+            <dt className="text-muted">Buổi {cls.curriculumCurrentSession}</dt>
+            <dd className="font-medium text-ink">
               {sessionAvgUnderstanding}/5
             </dd>
           </div>
         )}
         <div className="flex justify-between">
-          <dt className="text-slate-400">Cuối khóa</dt>
-          <dd className="font-medium text-slate-700 dark:text-slate-200">
+          <dt className="text-muted">Cuối khóa</dt>
+          <dd className="font-medium text-ink">
             {CURRICULUM_FINAL_MODE_LABELS[cls.finalMode] || CURRICULUM_FINAL_MODE_LABELS.project}
           </dd>
         </div>
         <div className="flex justify-between">
-          <dt className="text-slate-400">Chương trình</dt>
-          <dd className="truncate pl-2 text-right font-medium text-slate-700 dark:text-slate-200">
+          <dt className="text-muted">Chương trình</dt>
+          <dd className="truncate pl-2 text-right font-medium text-ink">
             {program?.name || cls.curriculumProgramId || '—'}
           </dd>
         </div>
         <div className="flex justify-between gap-3">
-          <dt className="text-slate-400">Khóa đã học</dt>
-          <dd className="max-w-[11rem] truncate text-right text-sm font-medium text-slate-700 dark:text-slate-200">
+          <dt className="text-muted">Khóa đã học</dt>
+          <dd className="max-w-[11rem] truncate text-right text-sm font-medium text-ink">
             {cls.courseHistory?.length
               ? cls.courseHistory.map((item) => item.programName || 'Khóa cũ').join(', ')
               : 'Chưa thêm'}
@@ -648,7 +705,7 @@ function ClassCard({
       </dl>
       </button>
 
-      <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
+      <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-4">
         <Button size="sm" onClick={() => setStudiedOpen(true)}>
           Thêm khóa đã học
         </Button>
@@ -697,6 +754,7 @@ function ClassFormModal({ initial, programs, classes = [], onClose, onSaved }) {
   });
   const [accessCodeTouched, setAccessCodeTouched] = useState(Boolean(initial?.studentAccessCode));
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
 
   const update = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
 
@@ -733,6 +791,8 @@ function ClassFormModal({ initial, programs, classes = [], onClose, onSaved }) {
       toast.error('Mã lớp có nhiều mã ngắn. Hãy chọn một mã để học sinh nhập.');
       return;
     }
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     try {
       const payload = {
@@ -758,6 +818,7 @@ function ClassFormModal({ initial, programs, classes = [], onClose, onSaved }) {
     } catch (error) {
       toast.error(getErrorMessage(error));
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -765,6 +826,7 @@ function ClassFormModal({ initial, programs, classes = [], onClose, onSaved }) {
   return (
     <Modal
       open
+      busy={saving}
       onClose={onClose}
       title={isEdit ? 'Sửa lớp học' : 'Thêm lớp học'}
       size="lg"

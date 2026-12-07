@@ -96,12 +96,14 @@ export function LessonsPage() {
   const [loadingPrograms, setLoadingPrograms] = useState(true);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [editingLesson, setEditingLesson] = useState(null);
   const [showEditor, setShowEditor] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [dirty, setDirty] = useState(false);
   const [programForm, setProgramForm] = useState(null);
   const [savingProgram, setSavingProgram] = useState(false);
+  const savingProgramRef = useRef(false);
   const [openingLessonId, setOpeningLessonId] = useState(null);
   const openEditorGeneration = useRef(0);
 
@@ -232,6 +234,8 @@ export function LessonsPage() {
   };
 
   const handleSave = async () => {
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     try {
       await saveProgramLessons(selectedProgramId, lessons);
@@ -240,6 +244,7 @@ export function LessonsPage() {
     } catch (error) {
       toast.error(getErrorMessage(error));
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -294,6 +299,8 @@ export function LessonsPage() {
       return;
     }
     form.catalog = catalogForGroupName(form.subject);
+    if (savingProgramRef.current) return;
+    savingProgramRef.current = true;
     setSavingProgram(true);
     try {
       if (form._isNew) {
@@ -317,6 +324,7 @@ export function LessonsPage() {
     } catch (error) {
       toast.error(getErrorMessage(error));
     } finally {
+      savingProgramRef.current = false;
       setSavingProgram(false);
     }
   };
@@ -505,12 +513,13 @@ function ProgramFormModal({ initial, programs = [], saving, onClose, onSave }) {
   return (
     <Modal
       open
+      busy={saving}
       onClose={onClose}
       title={initial._isNew ? 'Tạo chương trình học' : 'Sửa thông tin chương trình'}
       size="lg"
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="secondary" onClick={onClose} disabled={saving}>
             Huỷ
           </Button>
           <Button onClick={() => onSave(form)} loading={saving}>
@@ -678,7 +687,7 @@ function LessonPreviewWorkspace({ form }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm font-medium text-slate-600 dark:text-slate-300">Xem trước học sinh</p>
         <div
-          className="flex flex-wrap gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800"
+          className="flex flex-wrap gap-1 rounded-lg bg-soft p-1"
           role="group"
           aria-label="Kích thước vùng xem trước"
         >
@@ -940,7 +949,7 @@ function LessonEditor({ lesson, programId, onClose, onApply, onResourcesSynced }
         )}
 
         <div className="space-y-3">
-          <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800">
+          <div className="flex items-center gap-1 rounded-lg bg-soft p-1">
             <button
               type="button"
               onClick={() => setPreviewTab('edit')}

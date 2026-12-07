@@ -91,7 +91,7 @@ export function FinalProjectStudentView({ classDoc, program, student, onUpdateSt
       </div>
 
       <article className="card overflow-hidden">
-        <div className="flex gap-1 overflow-x-auto border-b border-slate-200 bg-slate-50 px-2 py-2 dark:border-slate-700 dark:bg-slate-800/50 sm:px-3">
+        <div className="flex gap-1 overflow-x-auto border-b border-line bg-soft px-2 py-2 sm:px-3">
           {FINAL_PROJECT_TABS.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
@@ -102,7 +102,7 @@ export function FinalProjectStudentView({ classDoc, program, student, onUpdateSt
                 onClick={() => setActiveTab(tab.id)}
                 className={`flex min-w-[4.5rem] flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-2.5 text-sm font-medium motion-safe:transition sm:min-w-0 sm:gap-2 sm:px-3 ${
                   active
-                    ? 'bg-white text-brand-700 shadow-sm motion-safe:scale-[1.02] dark:bg-slate-900 dark:text-brand-300'
+                    ? 'bg-surface text-brand-700 shadow-sm motion-safe:scale-[1.02] dark:text-brand-200'
                     : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
                 }`}
               >

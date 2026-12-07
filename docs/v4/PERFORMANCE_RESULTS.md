@@ -1,0 +1,30 @@
+# Performance results
+
+Chỉ có baseline V4.0. Chưa có số sau khi sửa.
+
+## Đã đo
+
+Baseline V4.0, `npm run build:analyze`: initial JS preload **1523.38 kB raw, 484.18 kB gzip**. Trong đó chunk editor **474.77 / 158.36 kB** bị tải cùng trang đầu.
+
+V4.5, cùng lệnh `npm run build:analyze`, 07/12/2026 sau lần rà giao diện: `dist/index.html` vẫn không preload editor. Initial JS preload **1071.28 kB raw, 332.53 kB gzip**. Lệch 0.07 kB raw so với số V4.3, gzip giữ **332.53**. CSS **183.26 / 28.01 kB**. `npm run build` production cũng không có chunk editor trong preload.
+
+CodeMirror còn trong file `ShowdownStudentView-*.js` (491.60 / 163.13 kB). Không có file JS nào trỏ tới file đó khi flag Showdown tắt, nên trình duyệt không tải. Flag không được bật.
+
+## Chưa đo
+
+| Mục | Lý do |
+|---|---|
+| Lighthouse 3 lần | Không có Lighthouse trong lockfile. Không cài thêm. |
+| LCP, CLS, INP | Không có lab trace và không có field data. |
+| Số read Firestore cold/warm | Không dùng production. Emulator không có bộ dữ liệu lớp đại diện. |
+
+## Hình dạng request, chưa đếm document
+
+Phân tích code, không phải số đo:
+
+- Vào trang học sinh: 1 listener document lớp và 1 listener học sinh active của lớp. Đổi buổi không đọc lại roster.
+- Trang Báo cáo, bài nộp và phản hồi gọi `loadAdminClasses`, giờ chỉ đọc danh sách lớp.
+- Tổng quan vẫn đọc lớp, học sinh, rồi bài nộp theo buổi. Khóa cache có số buổi. Mở buổi mới xóa cache.
+- Chưa có số document đọc trước/sau trên production. Không công bố đạt mục tiêu giảm 30%.
+
+Mục tiêu giảm 30% chỉ áp dụng sau khi có số read trước/sau của đúng luồng. Baseline này chưa đủ để công bố đạt hay không đạt.

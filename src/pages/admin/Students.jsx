@@ -26,6 +26,7 @@ import {
 } from '../../services/students.service.js';
 import { ALL_CLASSES_VALUE, buildClassesByCode, resolveScopedClasses } from '../../lib/classFilterScope.js';
 import { invalidateAdminSnapshots } from '../../lib/adminPanelData.js';
+import { studentListTitle } from '../../lib/adminUiState.js';
 import { subscribeManyByClass } from '../../lib/multiClassSubscribe.js';
 import { formatDateTime, getErrorMessage } from '../../lib/firestore.js';
 import {
@@ -70,7 +71,7 @@ function FilterChip({ active, onClick, children }) {
       className={`inline-flex min-h-10 shrink-0 cursor-pointer items-center rounded-xl px-3 text-sm font-medium transition ${
         active
           ? 'bg-brand-600 text-white shadow-sm'
-          : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
+          : 'bg-soft text-muted hover:bg-line'
       }`}
     >
       {children}
@@ -307,7 +308,7 @@ export function StudentsPage() {
           ) : filtered.length === 0 ? (
             <EmptyState
               icon={<Users className="h-7 w-7" />}
-              title={reviewOnly ? 'Không còn đề xuất chờ duyệt' : 'Chưa có học sinh'}
+              title={studentListTitle({ reviewOnly, searching: Boolean(search.trim()) })}
             />
           ) : (
             <div className="card overflow-hidden">
@@ -362,7 +363,7 @@ function ProjectProposalDetails({ student }) {
 
   return (
     <div className="space-y-4 text-sm">
-      <div className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2 dark:border-slate-700 dark:bg-slate-900">
+      <div className="grid gap-3 rounded-xl border border-line bg-surface p-4 sm:grid-cols-2">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Trạng thái</p>
           <div className="mt-1">
@@ -420,7 +421,7 @@ const COLUMN_SPAN = {
 function StudentTableHead({ showClass }) {
   const columns = studentColumns({ showClass });
   return (
-    <div className="hidden grid-cols-12 gap-3 border-b border-slate-100 bg-slate-50 px-5 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500 md:grid dark:border-slate-800 dark:bg-slate-800/40">
+    <div className="hidden grid-cols-12 gap-3 border-b border-line bg-soft px-5 py-3 text-xs font-semibold text-muted md:grid">
       <span className={COLUMN_SPAN[columns.name]}>Học sinh</span>
       <span className={COLUMN_SPAN[columns.project]}>Dự án</span>
       <span className={COLUMN_SPAN[columns.status]}>Trạng thái</span>
@@ -611,6 +612,7 @@ function StudentFormModal({ initial, classCode, onClose, onSaved }) {
   const isEdit = Boolean(initial);
   const [form, setForm] = useState(() => ({ ...EMPTY_FORM, ...(initial || {}) }));
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
 
   const update = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
 
@@ -620,6 +622,8 @@ function StudentFormModal({ initial, classCode, onClose, onSaved }) {
       toast.error('Vui lòng nhập họ tên học sinh.');
       return;
     }
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     try {
       const payload = {
@@ -640,6 +644,7 @@ function StudentFormModal({ initial, classCode, onClose, onSaved }) {
     } catch (error) {
       toast.error(getErrorMessage(error));
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -647,6 +652,7 @@ function StudentFormModal({ initial, classCode, onClose, onSaved }) {
   return (
     <Modal
       open
+      busy={saving}
       onClose={onClose}
       title={isEdit ? 'Sửa học sinh' : 'Thêm học sinh'}
       size="lg"
@@ -666,7 +672,7 @@ function StudentFormModal({ initial, classCode, onClose, onSaved }) {
           <Input value={form.fullName} onChange={(e) => update('fullName', e.target.value)} required />
         </Field>
         {!isEdit && (
-          <p className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-800/50 dark:text-slate-300">
+          <p className="rounded-xl border border-line bg-soft px-3.5 py-3 text-sm text-muted">
             Học sinh sẽ tự đặt tên dự án khi vào cổng lớp (lớp báo cáo sản phẩm).
           </p>
         )}

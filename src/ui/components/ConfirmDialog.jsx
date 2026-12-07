@@ -16,6 +16,7 @@ export function ConfirmDialog({
     <Modal
       open={open}
       onClose={onCancel}
+      busy={loading}
       title={title}
       size="sm"
       footer={
