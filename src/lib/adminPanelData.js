@@ -14,10 +14,12 @@ async function mergeByClass(classCodes, loadFn) {
 
 let feedbackCache = null;
 let dashboardOpsCache = null;
+let snapshotEpoch = 0;
 export const FEEDBACK_CACHE_TTL_MS = 90_000;
 export const DASHBOARD_OPS_CACHE_TTL_MS = 90_000;
 
 export function invalidateAdminSnapshots() {
+  snapshotEpoch += 1;
   invalidateAdminDataCache();
   feedbackCache = null;
   dashboardOpsCache = null;
@@ -42,6 +44,7 @@ export async function loadReportsPanelSnapshot(
 
 export async function loadFeedbackByClassCodes(classCodes, { force = false } = {}) {
   if (!classCodes.length) return {};
+  const epochAtStart = snapshotEpoch;
   const key = [...classCodes].sort().join('|');
   if (
     !force
@@ -56,6 +59,7 @@ export async function loadFeedbackByClassCodes(classCodes, { force = false } = {
   classCodes.forEach((code, index) => {
     data[code] = parts[index];
   });
+  if (epochAtStart !== snapshotEpoch) return data;
   feedbackCache = { key, data, fetchedAt: Date.now() };
   return data;
 }
@@ -98,7 +102,18 @@ async function loadActiveClassSubmissions(classes = []) {
 }
 
 export async function loadDashboardOpsSnapshot({ force = false } = {}) {
+  const epochAtStart = snapshotEpoch;
   const base = await fetchAdminBaseData({ force });
+  if (epochAtStart !== snapshotEpoch) {
+    return {
+      classes: base.classes,
+      students: base.students,
+      submissionsByClass: {},
+      failedClassCodes: [],
+      fromCache: false,
+      discarded: true,
+    };
+  }
   const cacheKey = dashboardOpsCacheKey(base.classes);
   if (
     !force
@@ -116,6 +131,16 @@ export async function loadDashboardOpsSnapshot({ force = false } = {}) {
   }
 
   const { submissionsByClass, failedClassCodes } = await loadActiveClassSubmissions(base.classes);
+  if (epochAtStart !== snapshotEpoch) {
+    return {
+      classes: base.classes,
+      students: base.students,
+      submissionsByClass,
+      failedClassCodes,
+      fromCache: false,
+      discarded: true,
+    };
+  }
   dashboardOpsCache = {
     key: cacheKey,
     submissionsByClass,

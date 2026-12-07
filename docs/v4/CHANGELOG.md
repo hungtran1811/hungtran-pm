@@ -44,8 +44,18 @@ Checkpoint `V4.3_READY_FOR_REVIEW` trên nhánh `v4/ui-polish`.
 
 ## V4.5 — 07/12/2026
 
-Checkpoint `V4.5_READY_FOR_RELEASE_DECISION` trên nhánh `v4/ui-polish`. Chưa commit, chưa push, chưa deploy.
+Checkpoint `V4.5_READY_FOR_RELEASE_DECISION`. Nội dung này đã nằm trong commit `d69fbb2` trên main.
 
 - Lint 0 lỗi, 837 cảnh báo có sẵn. Test 353/353. Migration 40/40. Build và audit high pass. Rules 56/56 trên cổng 8095. Cổng 8085 vẫn bị PID 4 giữ.
 - JS preload 1071.28 kB raw, 332.53 kB gzip. Không có editor trong trang đầu.
 - Smoke chỉ xem không tràn ở các cỡ đã mở. Không chạy thao tác ghi tiến độ học sinh thật.
+
+## V4.5.1 — 08/12/2026
+
+Checkpoint `V4.5.1_READY_FOR_REVIEW`. Owner đã duyệt để đưa lên main. Chưa deploy.
+
+- Roster cổng học sinh chỉ reset khi đổi mã lớp. Vào hoặc thoát Spy/Showdown không xóa danh sách tên.
+- Đang tải, lỗi và lớp chưa có học sinh là ba trạng thái riêng. Lỗi có nút thử lại.
+- Cache admin không nhận kết quả của request đã bị invalidate, logout hoặc force refresh mới hơn. Cache active và all vẫn tách nhau.
+- Tổng quan giữ số liệu cũ khi làm mới lỗi và hiện thông báo trên trang.
+- Lint 0 lỗi, 836 cảnh báo. Baseline 834. Ba cảnh báo tăng ở V4.5 là `ClassListEmpty`, `EmptyState` trên Dashboard, và `cancelled` chưa đọc. Cảnh báo `cancelled` đã hết vì callback lớp kiểm tra request cũ. Hai cảnh báo còn lại là ESLint không đếm JSX; component vẫn được render. Test 365/365. Migration 40/40, dry-run. JS preload 1072.81 kB raw, 332.95 kB gzip theo cột gzip của Vite. Không có editor trong trang đầu.

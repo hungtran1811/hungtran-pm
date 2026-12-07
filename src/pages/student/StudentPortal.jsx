@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Ban, BookOpen, FolderKanban, UserRound, Users } from 'lucide-react';
 import { StudentShell } from './StudentShell.jsx';
@@ -74,6 +74,9 @@ export function StudentPortalPage() {
   const [loading, setLoading] = useState(true);
   const [classDoc, setClassDoc] = useState(null);
   const [students, setStudents] = useState([]);
+  const [rosterLoading, setRosterLoading] = useState(false);
+  const [rosterError, setRosterError] = useState('');
+  const [rosterRetry, setRosterRetry] = useState(0);
   const [program, setProgram] = useState(null);
   const [error, setError] = useState('');
   const [selectedStudentId, setSelectedStudentId] = useState(() => {
@@ -92,22 +95,35 @@ export function StudentPortalPage() {
   const [activeLessonSession, setActiveLessonSession] = useState(null);
   const navigate = useNavigate();
   const location = useLocation();
+  const locationSearchRef = useRef(location.search);
+  const rosterEpoch = useRef(0);
+  const toastRef = useRef(toast);
+  locationSearchRef.current = location.search;
+  toastRef.current = toast;
 
   useEffect(() => {
-    if (!classCode) return;
+    if (!classCode) return undefined;
+    const epoch = rosterEpoch.current + 1;
+    rosterEpoch.current = epoch;
     setLoading(true);
     setError('');
     setStudents([]);
+    setRosterError('');
+    setRosterLoading(true);
+    setClassDoc(null);
 
     let cancelled = false;
+    const isCurrent = () => !cancelled && rosterEpoch.current === epoch;
     const unsubscribeClass = subscribeClass(
       classCode,
       (cls) => {
+        if (!isCurrent()) return;
         if (!cls) {
           resolveClassCode(classCode)
             .then((result) => {
+              if (!isCurrent()) return;
               if (result.status === 'resolved' && result.canonicalClassCode !== classCode) {
-                navigate(`/c/${encodeURIComponent(result.canonicalClassCode)}${location.search}`, { replace: true });
+                navigate(`/c/${encodeURIComponent(result.canonicalClassCode)}${locationSearchRef.current}`, { replace: true });
                 return;
               }
               setError(
@@ -118,11 +134,16 @@ export function StudentPortalPage() {
                     : 'Không tìm thấy lớp học với mã này.',
               );
               setClassDoc(null);
+              setStudents([]);
+              setRosterLoading(false);
               setLoading(false);
             })
             .catch(() => {
+              if (!isCurrent()) return;
               setError('Không tìm thấy lớp học với mã này.');
               setClassDoc(null);
+              setStudents([]);
+              setRosterLoading(false);
               setLoading(false);
             });
           return;
@@ -131,6 +152,7 @@ export function StudentPortalPage() {
           setError('Lớp học này hiện không mở. Vui lòng liên hệ giáo viên.');
           setClassDoc(null);
           setStudents([]);
+          setRosterLoading(false);
           setLoading(false);
           return;
         }
@@ -138,43 +160,52 @@ export function StudentPortalPage() {
         setLoading(false);
       },
       (err) => {
+        if (!isCurrent()) return;
         const msg = getErrorMessage(err);
         setError(
           err?.code === 'permission-denied'
             ? 'Không đọc được lớp này. Kiểm tra mã lớp hoặc nhờ giáo viên mở lớp (trạng thái đang hoạt động).'
             : msg,
         );
+        setRosterLoading(false);
         setLoading(false);
       },
     );
 
     return () => {
       cancelled = true;
+      if (rosterEpoch.current === epoch) rosterEpoch.current += 1;
       unsubscribeClass();
     };
-  }, [classCode, location.search, navigate, toast]);
+  }, [classCode, navigate]);
 
   useEffect(() => {
     const rosterClassCode = classDoc?.classCode;
-    if (!rosterClassCode) {
-      setStudents([]);
-      return undefined;
-    }
+    if (!rosterClassCode) return undefined;
+    const epoch = rosterEpoch.current;
     let cancelled = false;
+    setRosterLoading(true);
+    setRosterError('');
     const unsubscribe = subscribeActiveStudentsByClass(
       rosterClassCode,
       (rows) => {
-        if (!cancelled) setStudents(rows);
+        if (cancelled || rosterEpoch.current !== epoch) return;
+        setStudents(rows);
+        setRosterError('');
+        setRosterLoading(false);
       },
       (err) => {
-        if (!cancelled) toast.error(getErrorMessage(err));
+        if (cancelled || rosterEpoch.current !== epoch) return;
+        setRosterError(getErrorMessage(err));
+        setRosterLoading(false);
+        toastRef.current.error(getErrorMessage(err));
       },
     );
     return () => {
       cancelled = true;
       unsubscribe();
     };
-  }, [classDoc?.classCode, toast]);
+  }, [classDoc?.classCode, rosterRetry]);
 
   useEffect(() => {
     if (!classDoc?.curriculumProgramId) {
@@ -481,6 +512,9 @@ export function StudentPortalPage() {
           students={students}
           onPick={chooseStudent}
           classLabel={classDoc.className || classDoc.classCode}
+          loading={rosterLoading}
+          error={rosterError}
+          onRetry={() => setRosterRetry((attempt) => attempt + 1)}
         />
       </StudentShell>
     );
@@ -1064,13 +1098,28 @@ function studentInitial(name = '') {
   return (parts[0]?.[0] || '?').toUpperCase();
 }
 
-function StudentPicker({ students, onPick, classLabel }) {
+function StudentPicker({ students, onPick, classLabel, loading = false, error = '', onRetry }) {
   const [search, setSearch] = useState('');
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return students;
     return students.filter((s) => s.fullName.toLowerCase().includes(q));
   }, [students, search]);
+
+  if (loading && students.length === 0) {
+    return <FullPageLoader label="Đang tải danh sách học sinh..." />;
+  }
+
+  if (error && students.length === 0) {
+    return (
+      <EmptyState
+        icon={<Users className="h-7 w-7" />}
+        title="Không tải được danh sách học sinh"
+        description={error}
+        action={onRetry ? <Button onClick={onRetry}>Thử lại</Button> : null}
+      />
+    );
+  }
 
   if (students.length === 0) {
     return (
@@ -1084,6 +1133,14 @@ function StudentPicker({ students, onPick, classLabel }) {
 
   return (
     <div className="mx-auto max-w-lg">
+      {error ? (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-bad-bg px-4 py-3 text-sm text-bad">
+          <p>{error}</p>
+          {onRetry ? (
+            <Button size="sm" variant="secondary" onClick={onRetry}>Thử lại</Button>
+          ) : null}
+        </div>
+      ) : null}
       {classLabel ? (
         <p className="text-xs font-semibold uppercase tracking-wider text-brand-600 dark:text-brand-400">
           {classLabel}

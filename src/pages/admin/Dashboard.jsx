@@ -209,9 +209,14 @@ export function DashboardPage() {
   const [failedClassCodes, setFailedClassCodes] = useState([]);
   const [loadError, setLoadError] = useState('');
 
+  const loadGeneration = useRef(0);
+
   const loadDashboard = useCallback(async (force = false) => {
+    const generation = loadGeneration.current + 1;
+    loadGeneration.current = generation;
     try {
       const ops = await loadDashboardOpsSnapshot({ force });
+      if (generation !== loadGeneration.current || ops.discarded) return;
       setLoadError('');
       setClasses(ops.classes);
       setStudents(ops.students);
@@ -225,12 +230,16 @@ export function DashboardPage() {
         );
       }
     } catch (error) {
-      const message = getErrorMessage(error);
-      setLoadError(message);
-      toast.error(message);
+      if (generation === loadGeneration.current) {
+        const message = getErrorMessage(error);
+        setLoadError(message);
+        toast.error(message);
+      }
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (generation === loadGeneration.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [toast]);
 
@@ -311,6 +320,14 @@ export function DashboardPage() {
         />
       ) : (
         <div className="space-y-5">
+          {loadError ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-bad-bg px-4 py-3 text-sm text-bad">
+              <p>Không làm mới được tổng quan. Đang giữ số liệu vừa tải. {loadError}</p>
+              <Button size="sm" variant="secondary" onClick={handleRefresh}>
+                Thử lại
+              </Button>
+            </div>
+          ) : null}
           {fromCache || failedClassCodes.length ? (
             <p className="text-xs text-muted">
               {fromCache

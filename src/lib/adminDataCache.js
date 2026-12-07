@@ -5,12 +5,15 @@ const TTL_MS = 90_000;
 
 const entries = new Map();
 const inflight = new Map();
+const requestVersion = new Map();
+let cacheEpoch = 0;
 
 function cacheKey(activeStudentsOnly) {
   return activeStudentsOnly ? 'active' : 'all';
 }
 
 export function invalidateAdminDataCache() {
+  cacheEpoch += 1;
   entries.clear();
   inflight.clear();
 }
@@ -35,8 +38,15 @@ export async function fetchAdminBaseData({ force = false, activeStudentsOnly = t
     return inflight.get(key);
   }
 
+  const epochAtStart = cacheEpoch;
+  const version = (requestVersion.get(key) || 0) + 1;
+  requestVersion.set(key, version);
+
   const pending = loadAdminBaseData(activeStudentsOnly)
     .then((entry) => {
+      if (epochAtStart !== cacheEpoch || requestVersion.get(key) !== version) {
+        return entry;
+      }
       entries.set(key, entry);
       return entry;
     })
@@ -44,6 +54,6 @@ export async function fetchAdminBaseData({ force = false, activeStudentsOnly = t
       if (inflight.get(key) === pending) inflight.delete(key);
     });
 
-  if (!force) inflight.set(key, pending);
+  inflight.set(key, pending);
   return pending;
 }
