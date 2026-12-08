@@ -65,26 +65,30 @@ function submissionGroupKey(row) {
   return `${row?.studentId || ''}|${normalizeLessonKey(row?.lessonKey)}`;
 }
 
-function submissionIsNewer(row, current) {
-  const byAttempt = (Number(row?.attempt) || 0) - (Number(current?.attempt) || 0);
-  if (byAttempt) return byAttempt > 0;
-  return (row?.submittedAt?.getTime?.() || 0) > (current?.submittedAt?.getTime?.() || 0);
-}
-
 export function latestFlagsAfterBulkDelete(knownRows = [], deletedRows = []) {
   const deletedIds = new Set(deletedRows.map((row) => row?.id).filter(Boolean));
-  const touched = new Set(
-    deletedRows.filter((row) => row?.isLatest).map(submissionGroupKey),
-  );
+  const touched = new Set(deletedRows.map(submissionGroupKey));
   const survivors = new Map();
   knownRows.forEach((row) => {
     if (!row?.id || deletedIds.has(row.id)) return;
     const key = submissionGroupKey(row);
     if (!touched.has(key)) return;
-    const current = survivors.get(key);
-    if (!current || submissionIsNewer(row, current)) survivors.set(key, row);
+    const group = survivors.get(key) || [];
+    group.push(row);
+    survivors.set(key, group);
   });
-  return [...survivors.values()].map((row) => ({ id: row.id, isLatest: true }));
+  const flags = [];
+  survivors.forEach((group) => {
+    if (!group.some((row) => Number(row.attempt) > 0)) return;
+    const newestAttempt = group.reduce(
+      (max, row) => Math.max(max, Number(row.attempt) || 0),
+      0,
+    );
+    group.forEach((row) => {
+      flags.push({ id: row.id, isLatest: (Number(row.attempt) || 0) === newestAttempt });
+    });
+  });
+  return flags;
 }
 
 export function nextLatestSubmission(rows = [], deletedId = '', lessonKey = '') {

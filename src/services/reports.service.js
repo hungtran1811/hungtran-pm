@@ -223,28 +223,37 @@ export async function deleteProgressReportsAsAdmin(reports = [], { student, rema
   rows.forEach((row) => batch.delete(doc(appDb(), 'reports', row.id)));
 
   const studentId = student?.id || rows[0].studentId;
+  let action = plan.action;
   if (studentId && plan.action !== 'unchanged') {
     const studentRef = doc(appDb(), 'students', studentId);
-    if (plan.action === 'restore') {
-      const next = plan.report;
-      batch.update(studentRef, {
-        latestReportId: next.id,
-        currentProgressPercent: Number(next.progressPercent ?? 0),
-        currentStage: next.stage || '',
-        currentStatus: next.status || '',
-        currentDifficulties: next.difficulties || '',
-        lastReportedAt: next.submittedAt || deleteField(),
-        updatedAt: serverTimestamp(),
-      });
+    const fresh = await getDoc(studentRef);
+    const freshLatest = fresh.exists() ? String(fresh.data()?.latestReportId || '') : '';
+    const deletedIds = new Set(rows.map((row) => row.id));
+    const newerSubmission = freshLatest && !deletedIds.has(freshLatest) && freshLatest !== (student?.latestReportId || '');
+    if (!newerSubmission) {
+      if (plan.action === 'restore') {
+        const next = plan.report;
+        batch.update(studentRef, {
+          latestReportId: next.id,
+          currentProgressPercent: Number(next.progressPercent ?? 0),
+          currentStage: next.stage || '',
+          currentStatus: next.status || '',
+          currentDifficulties: next.difficulties || '',
+          lastReportedAt: next.submittedAt || deleteField(),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        batch.update(studentRef, {
+          latestReportId: '',
+          lastReportedAt: deleteField(),
+          updatedAt: serverTimestamp(),
+        });
+      }
     } else {
-      batch.update(studentRef, {
-        latestReportId: '',
-        lastReportedAt: deleteField(),
-        updatedAt: serverTimestamp(),
-      });
+      action = 'kept-newer';
     }
   }
 
   await batch.commit();
-  return { action: plan.action };
+  return { action };
 }

@@ -5,6 +5,7 @@ import {
   htmlUtf8Size,
   normalizeLessonHtmlDrivePointer,
   planLessonHtmlOverflow,
+  retireLessonHtmlFileIds,
   validateCreateLessonHtmlInput,
 } from './lessonHtmlDrive.js';
 
@@ -62,5 +63,19 @@ describe('lesson HTML Drive overflow', () => {
         byteSize: 1.2 * 1024 * 1024,
       }),
     ).toMatch(/Drive/);
+  });
+});
+
+describe('retireLessonHtmlFileIds', () => {
+  it('keeps the old file id until the saved lesson points somewhere else', () => {
+    const before = {
+      lectureHtmlDrive: { driveFileId: 'old-lecture' },
+      exerciseHtmlDrive: { driveFileId: 'old-exercise' },
+    };
+    expect(retireLessonHtmlFileIds(before, {
+      lectureHtmlDrive: { driveFileId: 'new-lecture' },
+      exerciseHtmlDrive: { driveFileId: 'old-exercise' },
+    })).toEqual(['old-lecture']);
+    expect(retireLessonHtmlFileIds(before, before)).toEqual([]);
   });
 });

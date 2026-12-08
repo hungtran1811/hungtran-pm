@@ -12,20 +12,55 @@ export function courseWindowContains(date, start, end) {
   const time = timeOf(date);
   if (time == null) return false;
   const startMs = timeOf(start) ?? 0;
-  const endMs = timeOf(end) ?? Number.POSITIVE_INFINITY;
-  return time >= startMs && time <= endMs;
+  const endMs = timeOf(end);
+  if (endMs == null) return time >= startMs;
+  return time >= startMs && time < endMs;
+}
+
+export function classifyCourseScope(classDoc, courseKey) {
+  const history = Array.isArray(classDoc?.courseHistory) ? classDoc.courseHistory : [];
+  if (!courseKey || courseKey === 'all') {
+    return { status: 'all', reliable: false, reason: 'all-classes' };
+  }
+  if (courseKey === 'current') {
+    if (!history.length) {
+      return { status: 'current', reliable: true, reason: 'single-course' };
+    }
+    if (!classDoc?.currentCourseStartedAt) {
+      return { status: 'unknown', reliable: false, reason: 'missing-current-start' };
+    }
+    return {
+      status: 'current',
+      reliable: true,
+      reason: 'window',
+      start: classDoc.currentCourseStartedAt,
+      end: null,
+    };
+  }
+  const index = Number(courseKey);
+  if (!Number.isInteger(index) || index < 0 || index >= history.length) {
+    return { status: 'unknown', reliable: false, reason: 'invalid-history-key' };
+  }
+  const entry = history[index];
+  if (!entry?.startedAt || !entry?.endedAt) {
+    return { status: 'unknown', reliable: false, reason: 'missing-history-bounds', entry };
+  }
+  return {
+    status: 'history',
+    reliable: true,
+    reason: 'window',
+    start: entry.startedAt,
+    end: entry.endedAt,
+    entry,
+  };
 }
 
 export function filterRecordsByCourse(records, classDoc, courseKey, getDate) {
-  const history = Array.isArray(classDoc?.courseHistory) ? classDoc.courseHistory : [];
-  if (!courseKey || courseKey === 'all') return records;
-  if (courseKey === 'current') {
-    if (!classDoc?.currentCourseStartedAt) return records;
-    return records.filter((item) => courseWindowContains(getDate(item), classDoc.currentCourseStartedAt, null));
-  }
-  const entry = history[Number(courseKey)];
-  if (!entry) return records;
-  return records.filter((item) => courseWindowContains(getDate(item), entry.startedAt, entry.endedAt));
+  const scope = classifyCourseScope(classDoc, courseKey);
+  if (scope.status === 'all') return records;
+  if (scope.status === 'unknown') return [];
+  if (scope.reason === 'single-course') return records;
+  return records.filter((item) => courseWindowContains(getDate(item), scope.start, scope.end));
 }
 
 export function planCourseSwitch({

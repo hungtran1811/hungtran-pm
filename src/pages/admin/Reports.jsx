@@ -15,7 +15,7 @@ import { ALL_CLASSES_VALUE, resolveScopedClasses } from '../../lib/classFilterSc
 import { invalidateAdminSnapshots, loadAdminClasses, loadReportsPanelSnapshot } from '../../lib/adminPanelData.js';
 import { AdminSnapshotControls } from '../../ui/components/AdminSnapshotControls.jsx';
 import { getErrorMessage } from '../../lib/firestore.js';
-import { filterRecordsByCourse } from '../../lib/courseHistory.js';
+import { classifyCourseScope, filterRecordsByCourse } from '../../lib/courseHistory.js';
 import { listCurriculumPrograms } from '../../services/curriculum.service.js';
 import {
   buildClassExport,
@@ -349,6 +349,10 @@ export function ReportsPanel({
   }, [selectedClass]);
 
   const courseKey = isAllClasses ? 'all' : courseFilter;
+  const courseScope = useMemo(
+    () => classifyCourseScope(selectedClassDoc, courseKey),
+    [selectedClassDoc, courseKey],
+  );
   const recordDate = (row) => row?.submittedAt || row?.createdAt;
   const scopedReports = useMemo(
     () => filterRecordsByCourse(classReports, selectedClassDoc, courseKey, recordDate),
@@ -500,6 +504,40 @@ export function ReportsPanel({
   };
 
   const canDeleteRecords = Boolean(selectedClass) && !isAllClasses;
+  const reportsMayBeTruncated = classReports.length >= 400;
+
+  const requestDelete = (payload) => {
+    if (!isAllClasses && courseScope.status === 'unknown') {
+      toast.error('Chưa xác định được mốc khóa học, nên chưa xóa báo cáo hoặc file theo khóa.');
+      return;
+    }
+    if ((payload.type === 'report' || payload.type === 'lesson') && reportsMayBeTruncated) {
+      toast.error('Danh sách báo cáo đang chạm giới hạn đã tải. Chưa xóa để tránh khôi phục nhầm.');
+      return;
+    }
+    const student = payload.item?.student;
+    const reports = payload.type === 'report'
+      ? [payload.report].filter(Boolean)
+      : payload.type === 'lesson'
+        ? reportsForStudentLesson(scopedReports, student?.id, reviewLessonKey)
+        : [];
+    const files = payload.type === 'file'
+      ? [payload.file].filter(Boolean)
+      : payload.type === 'lesson'
+        ? (payload.item?.drive?.files || [])
+        : [];
+    const knownFiles = payload.item?.driveHistory?.files || payload.item?.drive?.files || files;
+    setPendingDelete({
+      ...payload,
+      classCode: selectedClass,
+      courseKey,
+      lessonKey: reviewLessonKey,
+      reports,
+      files,
+      knownFiles,
+      remainingReports: scopedReportsAfterDelete(scopedReports, reports),
+    });
+  };
 
   const deleteTitle = pendingDelete?.type === 'file'
     ? 'Xóa file nộp'
@@ -511,43 +549,41 @@ export function ReportsPanel({
     ? `Xóa bản ghi file "${pendingDelete.file?.originalFileName || 'này'}" của ${pendingDelete.item?.student?.fullName}? File trên Drive vẫn còn trong thư mục lớp.`
     : pendingDelete?.type === 'report'
       ? `Xóa báo cáo mới nhất của ${pendingDelete.item?.student?.fullName}? Học sinh có thể gửi lại bản khác.`
-      : `Xóa toàn bộ file và báo cáo buổi ${reviewLessonKey} của ${pendingDelete?.item?.student?.fullName}? File trên Drive vẫn còn.`;
+      : `Xóa toàn bộ file và báo cáo buổi ${pendingDelete?.lessonKey || ''} của ${pendingDelete?.item?.student?.fullName}? File trên Drive vẫn còn.`;
 
   const handleConfirmDelete = async () => {
     if (!pendingDelete) return;
+    if (
+      pendingDelete.classCode !== selectedClass
+      || pendingDelete.courseKey !== courseKey
+      || pendingDelete.lessonKey !== reviewLessonKey
+    ) {
+      toast.error('Phạm vi lớp, khóa hoặc buổi đã đổi. Hãy mở lại xác nhận xóa.');
+      setPendingDelete(null);
+      return;
+    }
     setDeleting(true);
     let unresolved = false;
+    let keptNewer = false;
     try {
       if (pendingDelete.type === 'file') {
-        await deleteDriveSubmissionAsAdmin(
-          pendingDelete.file,
-          pendingDelete.item.driveHistory?.files || pendingDelete.item.drive?.files || [],
-        );
-      } else if (pendingDelete.type === 'report') {
-        const deleted = [pendingDelete.report];
-        const result = await deleteProgressReportsAsAdmin(deleted, {
-          student: pendingDelete.item.student,
-          remainingReports: scopedReportsAfterDelete(scopedReports, deleted),
-        });
-        unresolved = result?.action === 'unresolved';
-      } else if (pendingDelete.type === 'lesson') {
-        const files = pendingDelete.item.drive?.files || [];
-        const knownFiles = pendingDelete.item.driveHistory?.files || files;
-        const reports = reportsForStudentLesson(
-          scopedReports,
-          pendingDelete.item.student.id,
-          reviewLessonKey,
-        );
-        if (files.length) await deleteDriveSubmissionsAsAdmin(files, knownFiles);
-        if (reports.length) {
-          const result = await deleteProgressReportsAsAdmin(reports, {
+        await deleteDriveSubmissionAsAdmin(pendingDelete.file, pendingDelete.knownFiles || []);
+      } else if (pendingDelete.type === 'report' || pendingDelete.type === 'lesson') {
+        if (pendingDelete.type === 'lesson' && pendingDelete.files?.length) {
+          await deleteDriveSubmissionsAsAdmin(pendingDelete.files, pendingDelete.knownFiles || pendingDelete.files);
+        }
+        if (pendingDelete.reports?.length) {
+          const result = await deleteProgressReportsAsAdmin(pendingDelete.reports, {
             student: pendingDelete.item.student,
-            remainingReports: scopedReportsAfterDelete(scopedReports, reports),
+            remainingReports: pendingDelete.remainingReports || [],
           });
           unresolved = result?.action === 'unresolved';
+          keptNewer = result?.action === 'kept-newer';
         }
       }
-      if (unresolved) {
+      if (keptNewer) {
+        toast.error('Học sinh vừa gửi báo cáo mới, nên tiến độ hiện tại không bị ghi đè.');
+      } else if (unresolved) {
         toast.error('Đã xóa báo cáo. Không thấy báo cáo cũ hơn trong danh sách đã tải, nên tiến độ hiện tại chưa được tính lại.');
       } else {
         toast.success('Đã xóa bản ghi.');
@@ -599,6 +635,11 @@ export function ReportsPanel({
                   ))}
                 </select>
               </label>
+            ) : null}
+            {!isAllClasses && courseScope.status === 'unknown' ? (
+              <p className="rounded-2xl border border-line bg-warn-bg px-4 py-3 text-sm text-warn">
+                Chưa xác định được mốc thời gian của khóa này. Báo cáo và file không được gộp vào khóa hiện tại, và chưa thể xóa theo khóa.
+              </p>
             ) : null}
             {selectedClass && !isAllClasses && reviewLessonOptions.length ? (
               <div>
@@ -765,9 +806,9 @@ export function ReportsPanel({
                     showReport={showReports}
                     lessonKey={reviewLessonKey}
                     canDelete={canDeleteRecords}
-                    onDeleteFile={(item, file) => setPendingDelete({ type: 'file', item, file })}
-                    onDeleteReport={(item, report) => setPendingDelete({ type: 'report', item, report })}
-                    onDeleteLesson={(item) => setPendingDelete({ type: 'lesson', item })}
+                    onDeleteFile={(item, file) => requestDelete({ type: 'file', item, file })}
+                    onDeleteReport={(item, report) => requestDelete({ type: 'report', item, report })}
+                    onDeleteLesson={(item) => requestDelete({ type: 'lesson', item })}
                   />
                   {showCodeOverview && (
                     <div className="mt-4">

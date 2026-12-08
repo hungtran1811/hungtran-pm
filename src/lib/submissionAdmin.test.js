@@ -115,4 +115,28 @@ describe('submission admin helpers', () => {
     );
     expect(flags).toEqual([{ id: 'old', isLatest: true }]);
   });
+
+  it('keeps every file of the newest remaining attempt', () => {
+    const rows = [
+      { id: 'a1', studentId: 's-a', lessonKey: 'L09', attempt: 1, isLatest: false },
+      { id: 'a2', studentId: 's-a', lessonKey: 'B09', attempt: 1, isLatest: false },
+      { id: 'b1', studentId: 's-a', lessonKey: 'L09', attempt: 2, isLatest: true },
+      { id: 'b2', studentId: 's-a', lessonKey: 'L09', attempt: 2, isLatest: true },
+      { id: 'b3', studentId: 's-a', lessonKey: 'L09', attempt: 2, isLatest: true },
+      { id: 'other', studentId: 's-b', lessonKey: 'L09', attempt: 1, isLatest: true },
+    ];
+    const oneDeleted = latestFlagsAfterBulkDelete(rows, [rows[2]]);
+    expect(oneDeleted.find((row) => row.id === 'a1')?.isLatest).toBe(false);
+    expect(oneDeleted.filter((row) => row.isLatest).map((row) => row.id).sort()).toEqual(['b2', 'b3']);
+    const attemptRemoved = latestFlagsAfterBulkDelete(rows, [rows[2], rows[3], rows[4]]);
+    expect(attemptRemoved.filter((row) => row.isLatest).map((row) => row.id).sort()).toEqual(['a1', 'a2']);
+    expect(attemptRemoved.some((row) => row.id === 'other')).toBe(false);
+    expect(latestFlagsAfterBulkDelete(
+      [
+        { id: 'legacy', studentId: 's-a', lessonKey: 'L09', isLatest: false },
+        { id: 'legacy-new', studentId: 's-a', lessonKey: 'L09', isLatest: true },
+      ],
+      [{ id: 'legacy-new', studentId: 's-a', lessonKey: 'L09', isLatest: true }],
+    )).toEqual([]);
+  });
 });

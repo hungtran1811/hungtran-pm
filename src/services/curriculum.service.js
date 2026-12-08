@@ -19,6 +19,7 @@ import { hasRenderableLessonHtml, resolveLessonPresentationPreset } from '../lib
 import {
   normalizeLessonHtmlDrivePointer,
   planLessonHtmlOverflow,
+  retireLessonHtmlFileIds,
 } from '../lib/lessonHtmlDrive.js';
 import { normalizeLessonResources } from '../lib/lessonResources.js';
 import { normalizeLesson, toCurriculumProgramModel } from '../models/index.js';
@@ -500,7 +501,7 @@ export function subscribeCurriculumProgram(programId, onData, onError, { full = 
 
 async function prepareLessonForSave(programId, lesson) {
   if (!FEATURE_DRIVE_LESSON_HTML_ENABLED || lesson.contentFormat !== 'html') {
-    return lesson;
+    return { lesson, retireFileIds: [] };
   }
 
   const base = serializeLesson({
@@ -526,12 +527,8 @@ async function prepareLessonForSave(programId, lesson) {
       sessionNumber: lesson.sessionNumber,
       part: 'lecture',
       html: lesson.content,
-      previousFileId: lesson.lectureHtmlDrive?.driveFileId,
     });
   } else {
-    if (lesson.lectureHtmlDrive?.driveFileId) {
-      await deleteLessonHtmlFile(lesson.lectureHtmlDrive.driveFileId);
-    }
     next.lectureHtmlDrive = null;
   }
   if (plan.overflowExercise) {
@@ -541,15 +538,11 @@ async function prepareLessonForSave(programId, lesson) {
       sessionNumber: lesson.sessionNumber,
       part: 'exercise',
       html: lesson.exercise,
-      previousFileId: lesson.exerciseHtmlDrive?.driveFileId,
     });
   } else {
-    if (lesson.exerciseHtmlDrive?.driveFileId) {
-      await deleteLessonHtmlFile(lesson.exerciseHtmlDrive.driveFileId);
-    }
     next.exerciseHtmlDrive = null;
   }
-  return next;
+  return { lesson: next, retireFileIds: retireLessonHtmlFileIds(lesson, next) };
 }
 
 export async function saveProgramLessons(programId, lessons) {
@@ -560,12 +553,15 @@ export async function saveProgramLessons(programId, lessons) {
   }
 
   const prepared = [];
+  const retireFileIds = [];
   for (const lesson of lessons) {
     if (isSlimLesson(lesson)) {
       prepared.push(lesson);
       continue;
     }
-    prepared.push(await prepareLessonForSave(docId, lesson));
+    const staged = await prepareLessonForSave(docId, lesson);
+    prepared.push(staged.lesson);
+    retireFileIds.push(...staged.retireFileIds);
   }
 
   const progRef = doc(db, 'curriculumPrograms', docId);
@@ -593,4 +589,27 @@ export async function saveProgramLessons(programId, lessons) {
   });
 
   await batch.commit();
+
+  const cleanupPending = [];
+  try {
+    const referenced = new Set();
+    const fresh = await getDocs(collection(db, 'curriculumPrograms', docId, 'lessons'));
+    fresh.docs.forEach((lessonDoc) => {
+      const data = lessonDoc.data() || {};
+      [data.lectureHtmlDrive, data.exerciseHtmlDrive].forEach((pointer) => {
+        const fileId = normalizeLessonHtmlDrivePointer(pointer)?.driveFileId;
+        if (fileId) referenced.add(fileId);
+      });
+    });
+    for (const fileId of new Set(retireFileIds)) {
+      if (!fileId || referenced.has(fileId)) continue;
+      const removed = await deleteLessonHtmlFile(fileId);
+      if (!removed) cleanupPending.push(fileId);
+    }
+  } catch {
+    new Set(retireFileIds).forEach((fileId) => {
+      if (fileId) cleanupPending.push(fileId);
+    });
+  }
+  return { cleanupPending };
 }

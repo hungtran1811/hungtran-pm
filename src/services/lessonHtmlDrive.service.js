@@ -121,7 +121,12 @@ export async function uploadLessonHtmlPart({
 export async function deleteLessonHtmlFile(driveFileId) {
   const id = String(driveFileId || '').trim();
   if (!id) return;
-  await postJson('drive-delete-lesson-html', { driveFileId: id }, { admin: true }).catch(() => {});
+  try {
+    await postJson('drive-delete-lesson-html', { driveFileId: id }, { admin: true });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function fetchLessonHtml({

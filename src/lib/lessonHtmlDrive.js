@@ -57,6 +57,25 @@ export function validateCreateLessonHtmlInput(body = {}) {
   };
 }
 
+export function lessonHtmlDriveFileId(pointer) {
+  return normalizeLessonHtmlDrivePointer(pointer)?.driveFileId || '';
+}
+
+/** Old Drive ids that the saved lesson no longer points at. */
+export function retireLessonHtmlFileIds(beforeLesson, afterLesson) {
+  const ids = [];
+  const pairs = [
+    [beforeLesson?.lectureHtmlDrive, afterLesson?.lectureHtmlDrive],
+    [beforeLesson?.exerciseHtmlDrive, afterLesson?.exerciseHtmlDrive],
+  ];
+  pairs.forEach(([before, after]) => {
+    const previous = lessonHtmlDriveFileId(before);
+    const next = lessonHtmlDriveFileId(after);
+    if (previous && previous !== next) ids.push(previous);
+  });
+  return ids;
+}
+
 export function formatLessonHtmlDriveBadge(pointer) {
   const normalized = normalizeLessonHtmlDrivePointer(pointer);
   if (!normalized) return '';

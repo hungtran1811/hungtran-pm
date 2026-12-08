@@ -175,6 +175,7 @@ export function LessonsPage() {
 
   const openEditor = async (lesson) => {
     const generation = ++openEditorGeneration.current;
+    const programId = loadedProgramIdRef.current;
     if (lesson._isNew) {
       setEditingLesson(prepareLessonForHtmlEditor({ ...lesson }));
       setShowEditor(true);
@@ -183,9 +184,9 @@ export function LessonsPage() {
     setOpeningLessonId(lesson.id);
     try {
       const full = isSlimLesson(lesson)
-        ? await getProgramLesson(selectedProgramId, lesson.id)
+        ? await getProgramLesson(programId, lesson.id)
         : lesson;
-      if (generation !== openEditorGeneration.current) return;
+      if (generation !== openEditorGeneration.current || loadedProgramIdRef.current !== programId) return;
       if (!full) {
         toast.error('Không tải được bài giảng này.');
         return;
@@ -196,7 +197,10 @@ export function LessonsPage() {
       setEditingLesson(prepareLessonForHtmlEditor({ ...full, _slim: false }));
       setShowEditor(true);
     } catch (error) {
-      if (generation === openEditorGeneration.current) toast.error(getErrorMessage(error));
+      if (
+        generation === openEditorGeneration.current
+        && loadedProgramIdRef.current === programId
+      ) toast.error(getErrorMessage(error));
     } finally {
       if (generation === openEditorGeneration.current) setOpeningLessonId(null);
     }
@@ -262,24 +266,14 @@ export function LessonsPage() {
     savingRef.current = true;
     setSaving(true);
     try {
-      await saveProgramLessons(programId, lessons);
+      const result = await saveProgramLessons(programId, lessons);
       if (loadedProgramIdRef.current !== programId) return;
-      toast.success('Đã lưu bài giảng.');
+      toast.success(result?.cleanupPending?.length
+        ? 'Đã lưu bài giảng. Một số file HTML cũ chưa dọn được, bài đang công bố không đổi.'
+        : 'Đã lưu bài giảng.');
       setDirty(false);
     } catch (error) {
       toast.error(getErrorMessage(error));
-      try {
-        const prog = await getCurriculumProgram(programId, { full: false });
-        if (loadedProgramIdRef.current !== programId && selectedProgramId !== programId) return;
-        const loadedId = prog?.id || programId;
-        loadedProgramIdRef.current = loadedId;
-        setSelectedProgramId(programId);
-        setProgram(prog);
-        setLessons(prog?.lessons ?? []);
-        setDirty(false);
-      } catch (reloadError) {
-        toast.error(getErrorMessage(reloadError));
-      }
     } finally {
       savingRef.current = false;
       setSaving(false);

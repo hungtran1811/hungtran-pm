@@ -94,5 +94,18 @@ describe('course windows', () => {
     expect(filterRecordsByCourse(records, classDoc, '0', (item) => item.submittedAt).map((item) => item.id))
       .toEqual(['old']);
     expect(courseWindowContains(new Date('2026-08-01T00:00:00Z'), earlier, now)).toBe(true);
+    expect(courseWindowContains(now, earlier, now)).toBe(false);
+  });
+
+  it('does not treat a missing course boundary as every record', () => {
+    const records = [{ id: 'old' }, { id: 'new' }];
+    const manyCourses = {
+      currentCourseStartedAt: null,
+      courseHistory: [{ programId: 'old' }, { programId: 'older' }],
+    };
+    expect(filterRecordsByCourse(records, manyCourses, 'current', (item) => item.submittedAt)).toEqual([]);
+    expect(filterRecordsByCourse(records, manyCourses, '9', (item) => item.submittedAt)).toEqual([]);
+    expect(filterRecordsByCourse(records, { courseHistory: [] }, 'current', (item) => item.submittedAt))
+      .toEqual(records);
   });
 });

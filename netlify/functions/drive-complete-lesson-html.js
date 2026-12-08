@@ -1,5 +1,5 @@
 import { requireAdmin } from './_lib/adminAuth.js';
-import { deleteDriveFile, getDriveFile } from './_lib/driveFolders.js';
+import { getDriveFile } from './_lib/driveFolders.js';
 import { getAdminDb } from './_lib/firebaseAdmin.js';
 import { clientIp, json, parseJsonBody, preflight } from './_lib/http.js';
 import { checkRateLimit, DRIVE_LIMITS } from './_lib/rateLimit.js';
@@ -32,7 +32,6 @@ export async function handler(event) {
 
   const uploadToken = String(body.uploadToken || '').trim();
   const driveFileId = String(body.driveFileId || '').trim();
-  const previousFileId = String(body.previousFileId || '').trim();
   if (!uploadToken || !driveFileId) {
     return json(400, { error: 'Thiếu thông tin hoàn tất HTML bài giảng.' });
   }
@@ -69,9 +68,6 @@ export async function handler(event) {
       return json(400, { error: 'File không nằm trong thư mục HTML bài giảng.' });
     }
 
-    if (previousFileId && previousFileId !== file.id) {
-      await deleteDriveFile(previousFileId).catch(() => {});
-    }
     await sessionRef.delete().catch(() => {});
 
     return json(200, {

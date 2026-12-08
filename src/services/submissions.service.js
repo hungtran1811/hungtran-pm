@@ -1,7 +1,7 @@
 import { collection, doc, getDocs, onSnapshot, query, where, writeBatch } from 'firebase/firestore';
 import { db } from '../config/firebase.js';
 import { toDriveSubmissionModel } from '../models/index.js';
-import { latestFlagsAfterBulkDelete, nextLatestSubmission, sortAdminSubmissions } from '../lib/submissionAdmin.js';
+import { latestFlagsAfterBulkDelete, sortAdminSubmissions } from '../lib/submissionAdmin.js';
 import { latestSubmissionLessonQueries, uniqueSubmissionsById } from '../lib/submissionQueries.js';
 
 const COL = 'submissions';
@@ -47,19 +47,24 @@ export async function deleteDriveSubmissionAsAdmin(submission, sameLessonRows = 
   if (!submission?.id) throw new Error('Thiếu bài nộp.');
   const batch = writeBatch(db);
   batch.delete(doc(db, COL, submission.id));
-  if (submission.isLatest) {
-    const next = nextLatestSubmission(sameLessonRows, submission.id, submission.lessonKey);
-    if (next?.id) batch.update(doc(db, COL, next.id), { isLatest: true });
-  }
+  latestFlagsAfterBulkDelete(sameLessonRows, [submission]).forEach((row) => {
+    if (row.id !== submission.id) {
+      batch.update(doc(db, COL, row.id), { isLatest: row.isLatest === true });
+    }
+  });
   await batch.commit();
 }
 
 export async function deleteDriveSubmissionsAsAdmin(files = [], knownRows = files) {
   const rows = files.filter((row) => row?.id);
   if (!rows.length) return;
+  const deletedIds = new Set(rows.map((row) => row.id));
   const promotions = latestFlagsAfterBulkDelete(knownRows, rows);
   const batch = writeBatch(db);
   rows.forEach((row) => batch.delete(doc(db, COL, row.id)));
-  promotions.forEach((row) => batch.update(doc(db, COL, row.id), { isLatest: true }));
+  promotions.forEach((row) => {
+    if (deletedIds.has(row.id)) return;
+    batch.update(doc(db, COL, row.id), { isLatest: row.isLatest === true });
+  });
   await batch.commit();
 }
