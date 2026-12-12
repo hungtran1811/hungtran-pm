@@ -11,7 +11,6 @@ import { listCurriculumPrograms } from '../../services/curriculum.service.js';
 import { useMiniGameAttendance } from '../../features/mini-games/hooks/useMiniGameAttendance.js';
 import { getErrorMessage } from '../../lib/firestore.js';
 import {
-  FEATURE_CODING_SHOWDOWN_ENABLED,
   FEATURE_SPY_GAME_ENABLED,
 } from '../../config/features.js';
 import { adminGameCards } from '../../lib/adminGames.js';
@@ -28,11 +27,8 @@ const CardFlipGame = lazy(() =>
 const MysteryBoxGame = lazy(() =>
   import('./games/MysteryBoxGame.jsx').then((m) => ({ default: m.MysteryBoxGame })),
 );
-const SpyGame = lazy(() => import('./games/SpyGame.jsx').then((m) => ({ default: m.SpyGame })));
-const CodingShowdownGame = FEATURE_CODING_SHOWDOWN_ENABLED
-  ? lazy(() =>
-    import('./games/CodingShowdownGame.jsx').then((m) => ({ default: m.CodingShowdownGame })),
-  )
+const SpyGame = FEATURE_SPY_GAME_ENABLED
+  ? lazy(() => import('./games/SpyGame.jsx').then((m) => ({ default: m.SpyGame })))
   : null;
 
 const GAME_ICONS = {
@@ -41,7 +37,6 @@ const GAME_ICONS = {
   'mystery-box': Gift,
   'number-guess': Hash,
   'spy-game': Search,
-  'coding-showdown': Search,
 };
 
 const GAMES_WITH_ATTENDANCE = new Set([
@@ -87,7 +82,7 @@ export function MiniGamesPage() {
   const [loading, setLoading] = useState(true);
   const [activeGame, setActiveGame] = useState('random-student');
   const gameCards = useMemo(
-    () => adminGameCards({ showdownEnabled: FEATURE_CODING_SHOWDOWN_ENABLED }),
+    () => adminGameCards({ spyEnabled: FEATURE_SPY_GAME_ENABLED }),
     [],
   );
   const [selectedClass, setSelectedClass] = useState('');
@@ -245,18 +240,9 @@ export function MiniGamesPage() {
               <MysteryBoxGame {...gameProps} />
             </GameSuspense>
           )}
-          {activeGame === 'spy-game' && FEATURE_SPY_GAME_ENABLED && (
+          {activeGame === 'spy-game' && FEATURE_SPY_GAME_ENABLED && SpyGame && (
             <GameSuspense label="Đang tải Truy tìm gián điệp...">
               <SpyGame {...gameProps} />
-            </GameSuspense>
-          )}
-          {activeGame === 'coding-showdown' && FEATURE_CODING_SHOWDOWN_ENABLED && CodingShowdownGame && (
-            <GameSuspense label="Đang tải Coding Showdown...">
-              <CodingShowdownGame
-                classes={classes}
-                programs={programs}
-                loadError={loadError}
-              />
             </GameSuspense>
           )}
         </div>

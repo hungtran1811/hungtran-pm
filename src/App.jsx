@@ -21,14 +21,14 @@ import { ErrorBoundary } from './ui/components/ErrorBoundary.jsx';
 import {
   FEATURE_DRIVE_SUBMISSION_ENABLED,
   FEATURE_PROGRESS_REPORTS_ENABLED,
+  FEATURE_SPY_GAME_ENABLED,
 } from './config/features.js';
 
-const ShowdownPresentationPage = lazy(() =>
-  import('./pages/ShowdownPresentationPage.jsx').then((m) => ({ default: m.ShowdownPresentationPage })),
-);
-const SpyPresentationPage = lazy(() =>
-  import('./pages/SpyPresentationPage.jsx').then((m) => ({ default: m.SpyPresentationPage })),
-);
+const SpyPresentationPage = FEATURE_SPY_GAME_ENABLED
+  ? lazy(() =>
+    import('./pages/SpyPresentationPage.jsx').then((m) => ({ default: m.SpyPresentationPage })),
+  )
+  : null;
 
 const DashboardPage = lazy(() =>
   import('./pages/admin/Dashboard.jsx').then((m) => ({ default: m.DashboardPage })),
@@ -125,26 +125,20 @@ export default function App() {
       </Route>
 
       <Route
-        path="/present/:sessionId"
-        element={
-          <ErrorBoundary title="Màn trình chiếu gặp sự cố" homeTo="/" variant="student">
-            <Suspense fallback={<FullPageLoader label="Đang tải màn trình chiếu..." />}>
-              <ShowdownPresentationPage />
-            </Suspense>
-          </ErrorBoundary>
-        }
-      />
-
-      <Route
         path="/present/spy/:sessionId"
         element={
-          <ErrorBoundary title="Màn trình chiếu gặp sự cố" homeTo="/" variant="student">
-            <Suspense fallback={<FullPageLoader label="Đang tải màn trình chiếu..." />}>
-              <SpyPresentationPage />
-            </Suspense>
-          </ErrorBoundary>
+          FEATURE_SPY_GAME_ENABLED && SpyPresentationPage ? (
+            <ErrorBoundary title="Màn trình chiếu gặp sự cố" homeTo="/" variant="student">
+              <Suspense fallback={<FullPageLoader label="Đang tải màn trình chiếu..." />}>
+                <SpyPresentationPage />
+              </Suspense>
+            </ErrorBoundary>
+          ) : (
+            <Navigate to="/" replace />
+          )
         }
       />
+      <Route path="/present/:sessionId" element={<Navigate to="/" replace />} />
 
       <Route path="/admin/login" element={<LoginPage />} />
       <Route path="/admin/forbidden" element={<ForbiddenPage />} />

@@ -1,8 +1,5 @@
-/** Coding Showdown — ẩn khỏi hub; giữ code để bật lại sau. */
-export const FEATURE_CODING_SHOWDOWN_ENABLED = false;
-
-/** Truy tìm gián điệp — game realtime theo lớp. */
-export const FEATURE_SPY_GAME_ENABLED = true;
+/** Truy tìm gián điệp — tạm tắt đến khi làm phần game. Code giữ lại để bật. */
+export const FEATURE_SPY_GAME_ENABLED = false;
 
 /** Nộp file code theo buổi trên cổng HS — tạm ẩn. */
 export const FEATURE_CODE_UPLOAD_ENABLED = false;

@@ -1,4 +1,4 @@
-import { Search, Swords } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { Button } from '../../ui/components/Button.jsx';
 
 const VARIANTS = {
@@ -10,14 +10,6 @@ const VARIANTS = {
     titleCrew: 'Phi hành đoàn đang diễn ra',
     body: 'Giáo viên đã mở phòng — tham gia để nhận từ khóa và tìm gián điệp.',
     bodyCrew: 'Giáo viên đã mở phòng — tham gia để làm nhiệm vụ, Report hoặc phá hệ thống.',
-    action: 'Tham gia',
-  },
-  showdown: {
-    icon: Swords,
-    wrap: 'border-cyan-400/60 bg-cyan-50 text-cyan-950 dark:border-cyan-500/40 dark:bg-cyan-500/15 dark:text-cyan-100',
-    iconClass: 'text-cyan-600 dark:text-cyan-300',
-    title: 'Coding Showdown đang diễn ra',
-    body: 'Giáo viên đã mở phòng thi đấu — tham gia để ghi điểm cùng lớp.',
     action: 'Tham gia',
   },
 };
