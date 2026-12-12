@@ -10,7 +10,7 @@ Không merge `main`. Không deploy. Không bắt đầu V0.3. Không Up Level.
 
 - Baseline development: `7695b036a1455a9f0cd887ea88f64340aed08236`
 - Main: `cc4dde30e594da64ccdefc4740aa7795e7df759c`
-- Candidate: commit trên `cursor/v0-2-student-portal-security`
+- Candidate: `a1649efec2663f32b5e6afe87126007f39af539f` trên `cursor/v0-2-student-portal-security`
 - CI remote: không chạy. Local: unit 397, rules 56 trên cổng 8095, migration 40, lint 0 lỗi / 727 cảnh báo, build và audit gate exit 0
 
 ## Học sinh thấy gì
