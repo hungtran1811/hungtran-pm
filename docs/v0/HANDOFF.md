@@ -7,7 +7,7 @@ Không bắt đầu V0.2. Không merge `main`. Không deploy. Không đổi `fir
 ## Mốc
 
 - Baseline: `cc4dde30e594da64ccdefc4740aa7795e7df759c` trên `origin/main`
-- Candidate: commit trên nhánh review. SHA ghi ở cuối file sau khi commit
+- Candidate: `2075f1ba44e747990f2d3aad74ffc76c4227d7b2` trên nhánh `cursor/v0-1-foundation-review`
 - Node v24.14.0. Lockfile đã bỏ ba gói CodeMirror chỉ phục vụ Showdown
 
 ## Đã chốt

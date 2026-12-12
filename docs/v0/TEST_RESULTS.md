@@ -6,7 +6,7 @@ Ngày 12/12/2026.
 |---|---|
 | Baseline `main` | `cc4dde30e594da64ccdefc4740aa7795e7df759c` |
 | Trên baseline, trước khi gỡ Showdown | lint 0 lỗi / 839 cảnh báo, 398 unit test, migration 40/40, rules 56/56, build exit 0, audit gate exit 0 với 6 moderate |
-| Candidate | commit trên nhánh review. App đã gỡ Showdown và tắt cờ Spy. `firestore.rules` và `firestore.indexes.json` không đổi so với baseline |
+| Candidate | `2075f1ba44e747990f2d3aad74ffc76c4227d7b2` trên `cursor/v0-1-foundation-review`. App đã gỡ Showdown và tắt cờ Spy. `firestore.rules` và `firestore.indexes.json` không đổi so với baseline |
 | Unit trên candidate | 71 file, 392 test, exit 0. Ít hơn 6 test vì đã xóa `showdownSessionContract.test.js` |
 | Rules trên candidate | 56/56, exit 0, emulator cổng 8085. Suite vẫn pass vì rules không đổi, gồm ca list học sinh active khi chưa đăng nhập |
 | Lockfile | Đã gỡ `@codemirror/lang-python`, `@codemirror/theme-one-dark`, `@uiw/react-codemirror` |
