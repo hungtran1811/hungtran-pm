@@ -15,6 +15,10 @@ async function mergeByClass(classCodes, loadFn) {
 let feedbackCache = null;
 let dashboardOpsCache = null;
 let snapshotEpoch = 0;
+let dashboardOpsVersion = 0;
+let feedbackLoadVersion = 0;
+let reportsSnapshotVersion = 0;
+let feedbackSnapshotVersion = 0;
 export const FEEDBACK_CACHE_TTL_MS = 90_000;
 export const DASHBOARD_OPS_CACHE_TTL_MS = 90_000;
 
@@ -33,13 +37,31 @@ export async function loadReportsPanelSnapshot(
   classCodes,
   { force = false, includeLatestReports = true } = {},
 ) {
+  const epochAtStart = snapshotEpoch;
+  const version = ++reportsSnapshotVersion;
   const base = await fetchAdminBaseData({ force });
+  if (epochAtStart !== snapshotEpoch || base.discarded || version !== reportsSnapshotVersion) {
+    return {
+      classes: base.classes,
+      students: [],
+      latestByStudent: new Map(),
+      discarded: true,
+    };
+  }
   const codeSet = new Set(classCodes || []);
   const students = (base.students || []).filter((s) => codeSet.has(s.classCode));
   const latestByStudent = includeLatestReports
     ? await loadLatestReportsForStudents(students)
     : new Map();
-  return { classes: base.classes, students, latestByStudent };
+  if (epochAtStart !== snapshotEpoch || version !== reportsSnapshotVersion) {
+    return {
+      classes: base.classes,
+      students,
+      latestByStudent,
+      discarded: true,
+    };
+  }
+  return { classes: base.classes, students, latestByStudent, discarded: false };
 }
 
 export async function loadFeedbackByClassCodes(classCodes, { force = false } = {}) {
@@ -54,24 +76,34 @@ export async function loadFeedbackByClassCodes(classCodes, { force = false } = {
   ) {
     return feedbackCache.data;
   }
+  const version = ++feedbackLoadVersion;
   const parts = await Promise.all(classCodes.map((code) => listKnowledgeReportsByClass(code, 300)));
+  if (epochAtStart !== snapshotEpoch || version !== feedbackLoadVersion) {
+    const discarded = new Error('admin-snapshot-discarded');
+    discarded.discarded = true;
+    throw discarded;
+  }
   const data = {};
   classCodes.forEach((code, index) => {
     data[code] = parts[index];
   });
-  if (epochAtStart !== snapshotEpoch) return data;
   feedbackCache = { key, data, fetchedAt: Date.now() };
   return data;
 }
 
 export async function loadFeedbackPanelSnapshot(classCodes, { force = false } = {}) {
+  const epochAtStart = snapshotEpoch;
+  const version = ++feedbackSnapshotVersion;
   const [base, reports] = await Promise.all([
     fetchAdminBaseData({ force }),
     mergeByClass(classCodes, listKnowledgeReportsByClass),
   ]);
+  if (epochAtStart !== snapshotEpoch || base.discarded || version !== feedbackSnapshotVersion) {
+    return { classes: base.classes, students: [], reports: [], discarded: true };
+  }
   const codeSet = new Set(classCodes || []);
   const students = (base.students || []).filter((s) => codeSet.has(s.classCode));
-  return { classes: base.classes, students, reports };
+  return { classes: base.classes, students, reports, discarded: false };
 }
 
 export function dashboardOpsCacheKey(classes = []) {
@@ -103,8 +135,9 @@ async function loadActiveClassSubmissions(classes = []) {
 
 export async function loadDashboardOpsSnapshot({ force = false } = {}) {
   const epochAtStart = snapshotEpoch;
+  const version = ++dashboardOpsVersion;
   const base = await fetchAdminBaseData({ force });
-  if (epochAtStart !== snapshotEpoch) {
+  if (epochAtStart !== snapshotEpoch || base.discarded || version !== dashboardOpsVersion) {
     return {
       classes: base.classes,
       students: base.students,
@@ -131,7 +164,7 @@ export async function loadDashboardOpsSnapshot({ force = false } = {}) {
   }
 
   const { submissionsByClass, failedClassCodes } = await loadActiveClassSubmissions(base.classes);
-  if (epochAtStart !== snapshotEpoch) {
+  if (epochAtStart !== snapshotEpoch || version !== dashboardOpsVersion) {
     return {
       classes: base.classes,
       students: base.students,

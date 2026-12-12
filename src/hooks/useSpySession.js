@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   getActiveParticipants,
   getCurrentSpeaker,
@@ -38,16 +38,33 @@ export function useSpySession(
       setLoading(false);
       return undefined;
     }
+    let active = true;
     setLoading(true);
-    return subscribeSpySession(
+    const unsubscribe = subscribeSpySession(
       sessionId,
       (data) => {
+        if (!active) return;
         setSession(data);
         setLoading(false);
       },
-      () => setLoading(false),
+      () => {
+        if (active) setLoading(false);
+      },
     );
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, [sessionId]);
+
+  const onParticipantsErrorRef = useRef(onParticipantsError);
+  onParticipantsErrorRef.current = onParticipantsError;
+
+  const presentIdsKey = useMemo(() => {
+    const ids = Array.isArray(session?.presentStudentIds) ? session.presentStudentIds : [];
+    return ids.filter(Boolean).sort().join('|');
+  }, [session?.presentStudentIds]);
+  const sessionReady = session != null;
 
   useEffect(() => {
     if (!sessionId) {
@@ -55,32 +72,38 @@ export function useSpySession(
       return undefined;
     }
 
+    let active = true;
     const handleError = (err) => {
-      onParticipantsError?.(err);
+      if (active) onParticipantsErrorRef.current?.(err);
+    };
+    const handleData = (rows) => {
+      if (active) setParticipants(rows);
     };
 
     const idsFromProp = watchIdsKey ? watchIdsKey.split('|').filter(Boolean) : null;
-    const idsFromSession = Array.isArray(session?.presentStudentIds)
-      ? session.presentStudentIds
-      : [];
+    const idsFromSession = presentIdsKey ? presentIdsKey.split('|').filter(Boolean) : [];
     const ids = idsFromProp?.length ? idsFromProp : idsFromSession;
 
     if (ids.length) {
-      return subscribeSpyParticipantsByIds(sessionId, ids, setParticipants, handleError);
+      const unsubscribe = subscribeSpyParticipantsByIds(sessionId, ids, handleData, handleError);
+      return () => {
+        active = false;
+        unsubscribe();
+      };
     }
 
-    // Chưa có roster ids: thử list (admin). Khi session load xong effect chạy lại.
-    if (!session) return undefined;
+    if (!sessionReady) {
+      return () => {
+        active = false;
+      };
+    }
 
-    return subscribeSpyParticipants(sessionId, setParticipants, handleError);
-  }, [
-    sessionId,
-    watchIdsKey,
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- compare by joined ids
-    (session?.presentStudentIds || []).join('|'),
-    session,
-    onParticipantsError,
-  ]);
+    const unsubscribe = subscribeSpyParticipants(sessionId, handleData, handleError);
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [sessionId, watchIdsKey, presentIdsKey, sessionReady]);
 
   useEffect(() => {
     if (!sessionId) {

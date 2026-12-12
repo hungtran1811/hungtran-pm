@@ -232,10 +232,9 @@ export function ClassesPage() {
         setFeedbacksByClass(map);
       })
       .catch((error) => {
-        if (!cancelled) {
-          setFeedbacksByClass({});
-          toast.error(getErrorMessage(error));
-        }
+        if (cancelled || error?.discarded) return;
+        setFeedbacksByClass({});
+        toast.error(getErrorMessage(error));
       });
     return () => {
       cancelled = true;

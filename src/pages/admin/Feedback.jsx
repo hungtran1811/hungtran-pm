@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { MessageSquare, Copy } from 'lucide-react';
 import { Button } from '../../ui/components/Button.jsx';
@@ -120,8 +120,12 @@ export function FeedbackPanel({
       .catch(() => setPrograms([]));
   }, []);
 
+  const loadSnapshotGeneration = useRef(0);
+
   const loadSnapshot = useCallback(
     async ({ force = false, initial = false } = {}) => {
+      const generation = loadSnapshotGeneration.current + 1;
+      loadSnapshotGeneration.current = generation;
       if (!classCodes.length) {
         setReports([]);
         setStudents([]);
@@ -131,14 +135,17 @@ export function FeedbackPanel({
       else setRefreshing(true);
       try {
         const data = await loadFeedbackPanelSnapshot(classCodes, { force });
+        if (generation !== loadSnapshotGeneration.current || data.discarded) return;
         setStudents(data.students);
         setReports(data.reports);
         setLastLoadedAt(Date.now());
       } catch (error) {
-        toast.error(getErrorMessage(error));
+        if (generation === loadSnapshotGeneration.current) toast.error(getErrorMessage(error));
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (generation === loadSnapshotGeneration.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
     [classCodes, toast],

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   BarChart3,
@@ -19,9 +19,8 @@ import { EmptyState } from '../../ui/components/EmptyState.jsx';
 import { SkeletonCardGrid, SkeletonRows } from '../../ui/components/Skeleton.jsx';
 import { useToast } from '../../ui/components/Toast.jsx';
 import { filterClassesForAnalytics } from '../../services/classes.service.js';
-import { listStudentsByClassCodes } from '../../services/students.service.js';
 import { fetchAdminBaseData, invalidateAdminDataCache } from '../../lib/adminDataCache.js';
-import { loadAnalyticsByClass } from '../../lib/analyticsData.js';
+import { loadAnalyticsByClass, studentsInClassCodes } from '../../lib/analyticsData.js';
 import {
   classComparisonRows,
   studentStatusDistribution,
@@ -78,6 +77,7 @@ export function AnalyticsPage() {
   const [lastLoadedAt, setLastLoadedAt] = useState(null);
   const [showArchived, setShowArchived] = useState(false);
   const [filtersDirty, setFiltersDirty] = useState(false);
+  const loadGeneration = useRef(0);
 
   const analyticsClasses = useMemo(
     () => filterClassesForAnalytics(classes, showArchived),
@@ -92,27 +92,39 @@ export function AnalyticsPage() {
   const scopeClasses = tab === 'active' ? activeClasses : analyticsClasses;
 
   const loadAnalytics = async ({ force = false } = {}) => {
+    const generation = loadGeneration.current + 1;
+    loadGeneration.current = generation;
     const isFirstLoad = !hasLoaded;
     if (isFirstLoad) setLoading(true);
     else setRefreshing(true);
     try {
-      const base = await fetchAdminBaseData({ force });
+      const base = await fetchAdminBaseData({ force, activeStudentsOnly: true });
+      if (generation !== loadGeneration.current || base.discarded) return;
       setClasses(base.classes);
 
       const codes = filterClassesForAnalytics(base.classes, showArchived).map((c) => c.classCode);
-      const scopedStudents = await listStudentsByClassCodes(codes, { activeOnly: true });
-      setStudents(scopedStudents);
+      setStudents(studentsInClassCodes(base.students, codes));
 
-      const { feedbacksByClass: fb } = await loadAnalyticsByClass(codes);
-      setFeedbacksByClass(FEATURE_KNOWLEDGE_FEEDBACK_ENABLED ? fb : {});
+      if (FEATURE_KNOWLEDGE_FEEDBACK_ENABLED) {
+        const { feedbacksByClass: fb } = await loadAnalyticsByClass(codes, {
+          includeFeedback: true,
+          includeReports: false,
+        });
+        if (generation !== loadGeneration.current) return;
+        setFeedbacksByClass(fb);
+      } else {
+        setFeedbacksByClass({});
+      }
       setHasLoaded(true);
       setLastLoadedAt(Date.now());
       setFiltersDirty(false);
     } catch (error) {
-      toast.error(getErrorMessage(error));
+      if (generation === loadGeneration.current) toast.error(getErrorMessage(error));
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (generation === loadGeneration.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   };
 

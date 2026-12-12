@@ -97,8 +97,11 @@ describe('fetchAdminBaseData', () => {
     newer.resolve([{ classCode: 'NEW', status: 'active' }]);
     await second;
     older.resolve([{ classCode: 'OLD', status: 'active' }]);
-    await first;
+    const late = await first;
+    expect(late.discarded).toBe(true);
+    expect(late.classes[0].classCode).toBe('OLD');
     const cached = await fetchAdminBaseData();
+    expect(cached.discarded).toBe(false);
     expect(cached.classes[0].classCode).toBe('NEW');
     expect(listClasses).toHaveBeenCalledTimes(2);
   });

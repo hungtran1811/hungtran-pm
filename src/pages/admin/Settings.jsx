@@ -13,6 +13,7 @@ import { buildInfo } from '../../config/buildInfo.js';
 import { listClasses } from '../../services/classes.service.js';
 import { getCurriculumProgram, listCurriculumPrograms } from '../../services/curriculum.service.js';
 import { listAllStudents } from '../../services/students.service.js';
+import { assembleAdminBackup } from '../../lib/adminBackup.js';
 import { downloadTextFile } from '../../utils/downloadFile.js';
 import { getErrorMessage } from '../../lib/firestore.js';
 
@@ -171,30 +172,37 @@ function DataSettings() {
         listAllStudents(2000),
         listCurriculumPrograms(),
       ]);
+      const failedProgramIds = [];
       const curriculumPrograms = await Promise.all(
-        programMetas.map((program) =>
-          getCurriculumProgram(program.id, { full: true }).catch(() => program),
-        ),
+        programMetas.map(async (program) => {
+          try {
+            return await getCurriculumProgram(program.id, { full: true });
+          } catch {
+            failedProgramIds.push(program.id);
+            return program;
+          }
+        }),
       );
       const exportedAt = new Date().toISOString();
-      const payload = {
-        schema: 'hungtran-pm-admin-backup-v1',
+      const { payload, complete, warnings } = assembleAdminBackup({
+        classes,
+        students,
+        programs: curriculumPrograms,
+        failedProgramIds,
         exportedAt,
         source: {
           appVersion: buildInfo.appVersion,
           firebaseProjectId: buildInfo.firebaseProjectId,
         },
-        classes,
-        students,
-        curriculumPrograms,
-      };
+      });
       const dateKey = exportedAt.slice(0, 10);
       downloadTextFile(
         JSON.stringify(payload, null, 2),
         `hungtran-pm-backup-${dateKey}.json`,
         'application/json',
       );
-      toast.success('Đã tạo file backup JSON.');
+      if (complete) toast.success('Đã tạo file backup JSON.');
+      else toast.error(warnings.join(' '));
     } catch (error) {
       toast.error(getErrorMessage(error));
     } finally {

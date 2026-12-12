@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Copy, FolderOpen, TrendingUp } from 'lucide-react';
 import { Button } from '../../ui/components/Button.jsx';
@@ -227,8 +227,12 @@ export function ReportsPanel({
   const watchLiveClass = Boolean(selectedClass) && !isAllClasses;
   const [liveReady, setLiveReady] = useState(false);
 
+  const loadSnapshotGeneration = useRef(0);
+
   const loadSnapshot = useCallback(
     async ({ force = false, initial = false } = {}) => {
+      const generation = loadSnapshotGeneration.current + 1;
+      loadSnapshotGeneration.current = generation;
       if (!classCodes.length) {
         setLatestByStudent(new Map());
         setStudents([]);
@@ -244,6 +248,7 @@ export function ReportsPanel({
           force,
           includeLatestReports: !singleClass,
         });
+        if (generation !== loadSnapshotGeneration.current || data.discarded) return;
         setStudents(data.students);
         setLatestByStudent(data.latestByStudent);
         if (!singleClass) {
@@ -252,10 +257,12 @@ export function ReportsPanel({
         }
         setLastLoadedAt(Date.now());
       } catch (error) {
-        toast.error(getErrorMessage(error));
+        if (generation === loadSnapshotGeneration.current) toast.error(getErrorMessage(error));
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (generation === loadSnapshotGeneration.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
     [classCodes, selectedClass, toast],

@@ -45,10 +45,11 @@ export async function fetchAdminBaseData({ force = false, activeStudentsOnly = t
   const pending = loadAdminBaseData(activeStudentsOnly)
     .then((entry) => {
       if (epochAtStart !== cacheEpoch || requestVersion.get(key) !== version) {
-        return entry;
+        return { ...entry, discarded: true };
       }
-      entries.set(key, entry);
-      return entry;
+      const stored = { ...entry, discarded: false };
+      entries.set(key, stored);
+      return stored;
     })
     .finally(() => {
       if (inflight.get(key) === pending) inflight.delete(key);
