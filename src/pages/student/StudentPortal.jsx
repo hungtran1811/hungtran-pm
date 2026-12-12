@@ -1,20 +1,17 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowRight, Ban, BookOpen, FolderKanban, UserRound, Users } from 'lucide-react';
+import { ArrowRight, Ban, BookOpen, FolderKanban, UserRound } from 'lucide-react';
 import { StudentShell } from './StudentShell.jsx';
 import { StudentGameJoinNotice } from './StudentGameJoinNotice.jsx';
 import { Badge } from '../../ui/components/Badge.jsx';
 import { Button } from '../../ui/components/Button.jsx';
-import { Field, Input } from '../../ui/components/Field.jsx';
 import { EmptyState } from '../../ui/components/EmptyState.jsx';
 import { FullPageLoader } from '../../ui/components/Spinner.jsx';
 import { useToast } from '../../ui/components/Toast.jsx';
-import { subscribeClass } from '../../services/classes.service.js';
-import { subscribeActiveStudentsByClass, subscribeStudent } from '../../services/students.service.js';
-import { getCurriculumProgram, subscribeCurriculumProgram } from '../../services/curriculum.service.js';
-import { getStudentFeedbackLessonIds } from '../../services/knowledgeReports.service.js';
-import { getErrorMessage } from '../../lib/firestore.js';
-import { resolveClassCode } from '../../services/studentGate.service.js';
+import { StudentPicker } from '../../features/student-portal/components/StudentPicker.jsx';
+import { studentStorageKey, useStudentClassRoster } from '../../features/student-portal/hooks/useStudentClassRoster.js';
+import { useStudentGameEntry } from '../../features/student-portal/hooks/useStudentGameEntry.js';
+import { getCurriculumProgram } from '../../services/curriculum.service.js';
 import { ProjectNamePendingBanner, ProjectNameSetup } from './ProjectNameSetup.jsx';
 import {
   isProjectNameApproved,
@@ -25,7 +22,6 @@ import {
 import {
   FEATURE_CODING_SHOWDOWN_ENABLED,
   FEATURE_DRIVE_SUBMISSION_ENABLED,
-  FEATURE_KNOWLEDGE_FEEDBACK_ENABLED,
   FEATURE_SPY_GAME_ENABLED,
 } from '../../config/features.js';
 import {
@@ -59,10 +55,6 @@ const FinalProjectStudentViewLazy = lazy(() =>
   import('./FinalProjectStudentView.jsx').then((m) => ({ default: m.FinalProjectStudentView })),
 );
 
-function storageKey(classCode) {
-  return `student:${classCode}`;
-}
-
 export function StudentPortalPage() {
   const { classCode: rawCode } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -70,356 +62,45 @@ export function StudentPortalPage() {
   const showdownParam = searchParams.get('showdown');
   const spyParam = searchParams.get('spy');
   const toast = useToast();
-
-  const [loading, setLoading] = useState(true);
-  const [classDoc, setClassDoc] = useState(null);
-  const [students, setStudents] = useState([]);
-  const [rosterLoading, setRosterLoading] = useState(false);
-  const [rosterError, setRosterError] = useState('');
-  const [rosterRetry, setRosterRetry] = useState(0);
-  const [program, setProgram] = useState(null);
-  const [error, setError] = useState('');
-  const [selectedStudentId, setSelectedStudentId] = useState(() => {
-    try {
-      return localStorage.getItem(storageKey(classCode)) || null;
-    } catch {
-      return null;
-    }
-  });
-  const [selectedStudent, setSelectedStudent] = useState(null);
-  const [submittedLessonIds, setSubmittedLessonIds] = useState([]);
-  const [activeShowdown, setActiveShowdown] = useState(null);
-  const [showdownSessionId, setShowdownSessionId] = useState(() => showdownParam || null);
-  const [activeSpy, setActiveSpy] = useState(null);
-  const [spySessionId, setSpySessionId] = useState(() => spyParam || null);
-  const [activeLessonSession, setActiveLessonSession] = useState(null);
   const navigate = useNavigate();
   const location = useLocation();
-  const locationSearchRef = useRef(location.search);
-  const rosterEpoch = useRef(0);
-  const toastRef = useRef(toast);
-  locationSearchRef.current = location.search;
-  toastRef.current = toast;
-
-  useEffect(() => {
-    if (!classCode) return undefined;
-    const epoch = rosterEpoch.current + 1;
-    rosterEpoch.current = epoch;
-    setLoading(true);
-    setError('');
-    setStudents([]);
-    setRosterError('');
-    setRosterLoading(true);
-    setClassDoc(null);
-
-    let cancelled = false;
-    const isCurrent = () => !cancelled && rosterEpoch.current === epoch;
-    const unsubscribeClass = subscribeClass(
-      classCode,
-      (cls) => {
-        if (!isCurrent()) return;
-        if (!cls) {
-          resolveClassCode(classCode)
-            .then((result) => {
-              if (!isCurrent()) return;
-              if (result.status === 'resolved' && result.canonicalClassCode !== classCode) {
-                navigate(`/c/${encodeURIComponent(result.canonicalClassCode)}${locationSearchRef.current}`, { replace: true });
-                return;
-              }
-              setError(
-                result.status === 'ambiguous'
-                  ? result.message
-                  : result.status === 'unavailable'
-                    ? 'Lớp học này hiện không mở. Vui lòng liên hệ giáo viên.'
-                    : 'Không tìm thấy lớp học với mã này.',
-              );
-              setClassDoc(null);
-              setStudents([]);
-              setRosterLoading(false);
-              setLoading(false);
-            })
-            .catch(() => {
-              if (!isCurrent()) return;
-              setError('Không tìm thấy lớp học với mã này.');
-              setClassDoc(null);
-              setStudents([]);
-              setRosterLoading(false);
-              setLoading(false);
-            });
-          return;
-        }
-        if (cls.hidden || !['active', 'completed', 'archived'].includes(cls.status)) {
-          setError('Lớp học này hiện không mở. Vui lòng liên hệ giáo viên.');
-          setClassDoc(null);
-          setStudents([]);
-          setRosterLoading(false);
-          setLoading(false);
-          return;
-        }
-        setClassDoc(cls);
-        setLoading(false);
-      },
-      (err) => {
-        if (!isCurrent()) return;
-        const msg = getErrorMessage(err);
-        setError(
-          err?.code === 'permission-denied'
-            ? 'Không đọc được lớp này. Kiểm tra mã lớp hoặc nhờ giáo viên mở lớp (trạng thái đang hoạt động).'
-            : msg,
-        );
-        setRosterLoading(false);
-        setLoading(false);
-      },
-    );
-
-    return () => {
-      cancelled = true;
-      if (rosterEpoch.current === epoch) rosterEpoch.current += 1;
-      unsubscribeClass();
-    };
-  }, [classCode, navigate]);
-
-  useEffect(() => {
-    const rosterClassCode = classDoc?.classCode;
-    if (!rosterClassCode) return undefined;
-    const epoch = rosterEpoch.current;
-    let cancelled = false;
-    setRosterLoading(true);
-    setRosterError('');
-    const unsubscribe = subscribeActiveStudentsByClass(
-      rosterClassCode,
-      (rows) => {
-        if (cancelled || rosterEpoch.current !== epoch) return;
-        setStudents(rows);
-        setRosterError('');
-        setRosterLoading(false);
-      },
-      (err) => {
-        if (cancelled || rosterEpoch.current !== epoch) return;
-        setRosterError(getErrorMessage(err));
-        setRosterLoading(false);
-        toastRef.current.error(getErrorMessage(err));
-      },
-    );
-    return () => {
-      cancelled = true;
-      unsubscribe();
-    };
-  }, [classDoc?.classCode, rosterRetry]);
-
-  useEffect(() => {
-    if (!classDoc?.curriculumProgramId) {
-      setProgram(null);
-      return undefined;
-    }
-    return subscribeCurriculumProgram(
-      classDoc.curriculumProgramId,
-      (data) => setProgram(data),
-      (err) => toast.error(getErrorMessage(err)),
-      { full: false },
-    );
-  }, [classDoc?.curriculumProgramId, toast]);
-
-  useEffect(() => {
-    if (!FEATURE_KNOWLEDGE_FEEDBACK_ENABLED || !selectedStudentId || !classDoc?.classCode) {
-      setSubmittedLessonIds([]);
-      return undefined;
-    }
-    let cancelled = false;
-    getStudentFeedbackLessonIds(classDoc.classCode, selectedStudentId)
-      .then((lessonIds) => {
-        if (!cancelled) setSubmittedLessonIds(lessonIds);
-      })
-      .catch((err) => {
-        if (!cancelled) toast.error(getErrorMessage(err));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedStudentId, classDoc?.classCode, toast]);
-
-  useEffect(() => {
-    if (!selectedStudentId) {
-      setSelectedStudent(null);
-      return;
-    }
-    const saved = students.find((s) => s.id === selectedStudentId);
-    if (saved) setSelectedStudent(saved);
-  }, [students, selectedStudentId]);
-
-  useEffect(() => {
-    if (!selectedStudentId) return undefined;
-    const unsubscribe = subscribeStudent(
-      selectedStudentId,
-      (student) => {
-        if (student?.active) setSelectedStudent(student);
-      },
-      () => {},
-    );
-    return unsubscribe;
-  }, [selectedStudentId]);
-
-  useEffect(() => {
-    if (!FEATURE_CODING_SHOWDOWN_ENABLED || !showdownParam || !classCode) return;
-    let cancelled = false;
-    import('../../services/showdown.service.js').then(({ fetchShowdownSession }) => {
-      fetchShowdownSession(showdownParam).then((session) => {
-        if (cancelled) return;
-        if (!session) {
-          toast.error('Không tìm thấy phòng thi.');
-          setShowdownSessionId(null);
-          const next = new URLSearchParams(searchParams);
-          next.delete('showdown');
-          setSearchParams(next, { replace: true });
-          return;
-        }
-        if (session.classCode !== classCode) {
-          toast.error('Phòng thi không thuộc lớp học này.');
-          setShowdownSessionId(null);
-          const next = new URLSearchParams(searchParams);
-          next.delete('showdown');
-          setSearchParams(next, { replace: true });
-          return;
-        }
-        setShowdownSessionId(showdownParam);
-      });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [showdownParam, classCode, toast, searchParams, setSearchParams]);
-
-  // Students can't list showdownSessions (Firestore rules block anonymous list),
-  // so we follow the active session id mirrored on the class doc and read it by id.
-  const activeShowdownPointer = classDoc?.activeShowdownSessionId || null;
-  useEffect(() => {
-    if (!FEATURE_CODING_SHOWDOWN_ENABLED || !activeShowdownPointer) {
-      setActiveShowdown(null);
-      return undefined;
-    }
-    let cancelled = false;
-    let unsubscribe = () => {};
-    import('../../services/showdown.service.js').then(({ subscribeShowdownSession }) => {
-      if (cancelled) return;
-      unsubscribe = subscribeShowdownSession(
-        activeShowdownPointer,
-        (data) => setActiveShowdown(data),
-        (err) => {
-          console.error('[showdown] active session subscription failed:', err);
-          setActiveShowdown(null);
-        },
-      );
-    });
-    return () => {
-      cancelled = true;
-      unsubscribe();
-    };
-  }, [activeShowdownPointer]);
-
-  useEffect(() => {
-    if (!FEATURE_SPY_GAME_ENABLED || !spyParam || !classCode) return;
-    let cancelled = false;
-    const clearSpyParam = () => {
-      setSpySessionId(null);
-      const next = new URLSearchParams(searchParams);
-      next.delete('spy');
-      setSearchParams(next, { replace: true });
-    };
-    import('../../services/spy.service.js').then(({ fetchSpySession }) => {
-      fetchSpySession(spyParam).then((session) => {
-        if (cancelled) return;
-        if (!session) {
-          toast.error('Không tìm thấy phòng chơi.');
-          clearSpyParam();
-          return;
-        }
-        if (session.classCode !== classCode) {
-          toast.error('Phòng chơi không thuộc lớp học này.');
-          clearSpyParam();
-          return;
-        }
-        if (
-          selectedStudent?.id &&
-          Array.isArray(session.presentStudentIds) &&
-          !session.presentStudentIds.includes(selectedStudent.id)
-        ) {
-          toast.error('Bạn không có mặt buổi này — không thể tham gia.');
-          clearSpyParam();
-          return;
-        }
-        setSpySessionId(spyParam);
-      });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [spyParam, classCode, selectedStudent?.id, toast, searchParams, setSearchParams]);
-
-  const activeSpyPointer = classDoc?.activeSpySessionId || null;
-  useEffect(() => {
-    if (!FEATURE_SPY_GAME_ENABLED || !activeSpyPointer) {
-      setActiveSpy(null);
-      return undefined;
-    }
-    let cancelled = false;
-    let unsubscribe = () => {};
-    import('../../services/spy.service.js').then(({ subscribeSpySession }) => {
-      if (cancelled) return;
-      unsubscribe = subscribeSpySession(
-        activeSpyPointer,
-        (data) => setActiveSpy(data),
-        () => setActiveSpy(null),
-      );
-    });
-    return () => {
-      cancelled = true;
-      unsubscribe();
-    };
-  }, [activeSpyPointer]);
-
-  const enterSpy = (sessionId) => {
-    if (activeSpy?.classCode && activeSpy.classCode !== classCode) {
-      toast.error('Phòng chơi không thuộc lớp học này.');
-      return;
-    }
-    if (
-      selectedStudent?.id &&
-      Array.isArray(activeSpy?.presentStudentIds) &&
-      !activeSpy.presentStudentIds.includes(selectedStudent.id)
-    ) {
-      toast.error('Bạn không có mặt buổi này — không thể tham gia.');
-      return;
-    }
-    setSpySessionId(sessionId);
-    const next = new URLSearchParams(searchParams);
-    next.set('spy', sessionId);
-    setSearchParams(next, { replace: true });
-  };
-
-  const exitSpy = () => {
-    setSpySessionId(null);
-    const next = new URLSearchParams(searchParams);
-    next.delete('spy');
-    setSearchParams(next, { replace: true });
-  };
-
-  const enterShowdown = (sessionId) => {
-    if (activeShowdown?.classCode && activeShowdown.classCode !== classCode) {
-      toast.error('Phòng thi không thuộc lớp học này.');
-      return;
-    }
-    setShowdownSessionId(sessionId);
-    const next = new URLSearchParams(searchParams);
-    next.set('showdown', sessionId);
-    setSearchParams(next, { replace: true });
-  };
-
-  const exitShowdown = () => {
-    setShowdownSessionId(null);
-    const next = new URLSearchParams(searchParams);
-    next.delete('showdown');
-    setSearchParams(next, { replace: true });
-  };
+  const [activeLessonSession, setActiveLessonSession] = useState(null);
+  const roster = useStudentClassRoster({ classCode, navigate });
+  roster.setLocationSearch(location.search);
+  const {
+    loading,
+    classDoc,
+    students,
+    rosterLoading,
+    rosterError,
+    setRosterRetry,
+    program,
+    error,
+    setSelectedStudentId,
+    selectedStudent,
+    setSelectedStudent,
+    submittedLessonIds,
+    setSubmittedLessonIds,
+  } = roster;
+  const {
+    activeShowdown,
+    showdownSessionId,
+    activeSpy,
+    spySessionId,
+    enterSpy,
+    exitSpy,
+    enterShowdown,
+    exitShowdown,
+  } = useStudentGameEntry({
+    classCode,
+    classDoc,
+    selectedStudent,
+    searchParams,
+    setSearchParams,
+    toast,
+    initialShowdown: showdownParam,
+    initialSpy: spyParam,
+  });
 
   const isFinalPhase = classDoc?.curriculumPhase === 'final';
   const usesProjectWorkspace = studentUsesProjectWorkspace(classDoc, program);
@@ -469,7 +150,7 @@ export function StudentPortalPage() {
   const chooseStudent = (student) => {
     setSelectedStudentId(student.id);
     setSelectedStudent(student);
-    localStorage.setItem(storageKey(classCode), student.id);
+    localStorage.setItem(studentStorageKey(classCode), student.id);
     const stayOnSubmit =
       FEATURE_DRIVE_SUBMISSION_ENABLED && location.pathname.endsWith('/submit');
     navigate(
@@ -487,7 +168,7 @@ export function StudentPortalPage() {
     setSelectedStudentId(null);
     setSelectedStudent(null);
     setActiveLessonSession(null);
-    localStorage.removeItem(storageKey(classCode));
+    localStorage.removeItem(studentStorageKey(classCode));
     navigate(`/c/${encodeURIComponent(classCode)}`, { replace: true });
   };
 
@@ -1092,93 +773,3 @@ export function StudentLessonsReviewRoute() {
   );
 }
 
-function studentInitial(name = '') {
-  const parts = name.trim().split(/\s+/);
-  if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-  return (parts[0]?.[0] || '?').toUpperCase();
-}
-
-function StudentPicker({ students, onPick, classLabel, loading = false, error = '', onRetry }) {
-  const [search, setSearch] = useState('');
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return students;
-    return students.filter((s) => s.fullName.toLowerCase().includes(q));
-  }, [students, search]);
-
-  if (loading && students.length === 0) {
-    return <FullPageLoader label="Đang tải danh sách học sinh..." />;
-  }
-
-  if (error && students.length === 0) {
-    return (
-      <EmptyState
-        icon={<Users className="h-7 w-7" />}
-        title="Không tải được danh sách học sinh"
-        description={error}
-        action={onRetry ? <Button onClick={onRetry}>Thử lại</Button> : null}
-      />
-    );
-  }
-
-  if (students.length === 0) {
-    return (
-      <EmptyState
-        icon={<Users className="h-7 w-7" />}
-        title="Chưa có học sinh"
-        description={classLabel ? `Lớp ${classLabel} chưa có danh sách tên.` : undefined}
-      />
-    );
-  }
-
-  return (
-    <div className="mx-auto max-w-lg">
-      {error ? (
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-bad-bg px-4 py-3 text-sm text-bad">
-          <p>{error}</p>
-          {onRetry ? (
-            <Button size="sm" variant="secondary" onClick={onRetry}>Thử lại</Button>
-          ) : null}
-        </div>
-      ) : null}
-      {classLabel ? (
-        <p className="text-xs font-semibold uppercase tracking-wider text-brand-600 dark:text-brand-400">
-          {classLabel}
-        </p>
-      ) : null}
-      <h2 className="mt-1 text-xl font-semibold text-slate-800 dark:text-slate-100">Chọn tên của bạn</h2>
-      <div className="mt-4">
-        <Field label="Tìm tên">
-          <Input
-            placeholder="Gõ vài chữ trong tên..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            autoFocus
-            className="text-base"
-          />
-        </Field>
-      </div>
-      <div className="mt-3 space-y-2">
-        {filtered.map((s) => (
-          <button
-            key={s.id}
-            type="button"
-            onClick={() => onPick(s)}
-            className="card flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left transition hover:border-brand-400 hover:shadow-md active:scale-[0.98]"
-          >
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-100 text-sm font-bold text-brand-700 dark:bg-brand-500/20 dark:text-brand-300">
-              {studentInitial(s.fullName)}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-base font-medium text-slate-800 dark:text-slate-100">{s.fullName}</span>
-            </span>
-            <ArrowRight className="h-5 w-5 shrink-0 text-brand-500" />
-          </button>
-        ))}
-        {filtered.length === 0 && (
-          <p className="py-6 text-center text-sm text-slate-400">Không tìm thấy tên phù hợp.</p>
-        )}
-      </div>
-    </div>
-  );
-}

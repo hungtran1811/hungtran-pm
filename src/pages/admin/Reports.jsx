@@ -16,6 +16,7 @@ import { invalidateAdminSnapshots, loadAdminClasses, loadReportsPanelSnapshot } 
 import { AdminSnapshotControls } from '../../ui/components/AdminSnapshotControls.jsx';
 import { getErrorMessage } from '../../lib/firestore.js';
 import { classifyCourseScope, filterRecordsByCourse } from '../../lib/courseHistory.js';
+import { deleteScopeStillMatches, reportDeleteBlockReason } from '../../features/reports/reportDeleteGuard.js';
 import { listCurriculumPrograms } from '../../services/curriculum.service.js';
 import {
   buildClassExport,
@@ -507,11 +508,16 @@ export function ReportsPanel({
   const reportsMayBeTruncated = classReports.length >= 400;
 
   const requestDelete = (payload) => {
-    if (!isAllClasses && courseScope.status === 'unknown') {
+    const block = reportDeleteBlockReason({
+      scopeStatus: isAllClasses ? 'all' : courseScope.status,
+      truncated: reportsMayBeTruncated,
+      type: payload.type,
+    });
+    if (block === 'unknown-course') {
       toast.error('Chưa xác định được mốc khóa học, nên chưa xóa báo cáo hoặc file theo khóa.');
       return;
     }
-    if ((payload.type === 'report' || payload.type === 'lesson') && reportsMayBeTruncated) {
+    if (block === 'truncated') {
       toast.error('Danh sách báo cáo đang chạm giới hạn đã tải. Chưa xóa để tránh khôi phục nhầm.');
       return;
     }
@@ -553,11 +559,11 @@ export function ReportsPanel({
 
   const handleConfirmDelete = async () => {
     if (!pendingDelete) return;
-    if (
-      pendingDelete.classCode !== selectedClass
-      || pendingDelete.courseKey !== courseKey
-      || pendingDelete.lessonKey !== reviewLessonKey
-    ) {
+    if (!deleteScopeStillMatches(pendingDelete, {
+      classCode: selectedClass,
+      courseKey,
+      lessonKey: reviewLessonKey,
+    })) {
       toast.error('Phạm vi lớp, khóa hoặc buổi đã đổi. Hãy mở lại xác nhận xóa.');
       setPendingDelete(null);
       return;
