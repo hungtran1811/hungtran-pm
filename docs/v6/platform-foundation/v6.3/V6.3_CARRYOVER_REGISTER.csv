@@ -1,0 +1,116 @@
+source_checkpoint,source_id,priority,scenario,expected,prior_reported_status,note,candidate_status,v63_evidence_or_mapping,owner_disposition
+V6.1,ARC-01,P0,So sánh git HEAD/status và lockfile,"Baseline xác định được, không ghi đè worktree owner",UNREPORTED,,PASS,git status va log tren 9fecf58; V6.1 la 6a7036d; file owner untracked duoc giu,pending-owner-review
+V6.1,ARC-02,P1,Inventory imports và responsibilities trước/sau,Page StudentPortal không còn trực tiếp sở hữu toàn bộ game/roster/render; module tách thực chất,UNREPORTED,,PARTIAL,StudentPortal.jsx ghep hook; khong co cong cu do import graph,pending-owner-review
+V6.1,ARC-03,P1,Dependency graph changed modules,"Không cycle mới, shared không import feature",UNREPORTED,,PASS,rg: src/lib va src/ui khong import src/features; chi page import feature,pending-owner-review
+V6.1,ARC-04,P0,Import/exports contract và route inventory,Mọi named export/route cũ và legacy redirects tương thích,UNREPORTED,,PARTIAL,git diff 515639a..HEAD rong voi App.jsx; chua mo route tren trinh duyet,pending-owner-review
+V6.1,ARC-05,P0,Diff flags/config/rules/indexes/schema/lockfile,Không thay đổi không duyệt,UNREPORTED,,PASS,"git diff 515639a..HEAD rong voi rules, indexes, package, lockfile, features.js, lessonHtml.js",pending-owner-review
+V6.1,ARC-06,P1,Kiểm kê dynamic imports và disabled features,Không xóa code chỉ vì flag tắt; lazy import giữ nguyên,UNREPORTED,,PARTIAL,Showdown van trong adminGames khi flag bat; flag that la false; chunk Showdown khong nam trong index.html,pending-owner-review
+V6.1,ARC-07,P1,Kiểm tra source of truth,Không tạo state/cache/service trùng,UNREPORTED,,PARTIAL,Khong thay store moi; chua co audit cache trung lap toan repo,pending-owner-review
+V6.1,ARC-08,P1,Fixture UI sau extraction,"Text, props, events, layout tương đương; không redesign",UNREPORTED,,NOT RUN,Chua so sanh UI tren trinh duyet,pending-owner-review
+V6.1,STU-01,P0,"Nhập mã lớp hợp lệ, chọn tên","Đúng lớp, đúng học sinh, không thêm bước",NOT RUN REPORTED,,PARTIAL,classAccessCode.test.js va StudentPortal.roster.test.js; chua nhap ma tren trinh duyet,pending-owner-review
+V6.1,STU-02,P0,Mã lớp không hợp lệ/hidden/archived theo baseline,Hành vi access/redirect cũ không bị nới lỏng,NOT RUN REPORTED,,PARTIAL,classAccessCode.test.js; hanh vi hidden/archived tren trang chua chay,pending-owner-review
+V6.1,STU-03,P1,Roster pending,Loading đúng; không báo rỗng khi đang tải,PASS REPORTED,,PASS,StudentPortal.roster.test.js trong npm test 398/398,pending-owner-review
+V6.1,STU-04,P1,Roster fail rồi retry,"Có lỗi và thử lại, khôi phục danh sách",PASS REPORTED,,PASS,StudentPortal.roster.test.js trong npm test 398/398,pending-owner-review
+V6.1,STU-05,P0,"A→B, request A hoàn tất sau B","Không lẫn roster, student, program giữa lớp",PASS REPORTED,,PASS,StudentPortal.roster.test.js trong npm test 398/398,pending-owner-review
+V6.1,STU-06,P0,Thêm/bỏ `?spy` hoặc `?showdown`,Không reset roster hay selected student; giữ params khác,PASS REPORTED,,PASS,StudentPortal.roster.test.js trong npm test 398/398,pending-owner-review
+V6.1,STU-07,P1,"Reload, chọn lại tên, lưu sessionStorage",Khôi phục selection theo contract cũ,NOT RUN REPORTED,,NOT RUN,Chua reload trinh duyet de kiem sessionStorage,pending-owner-review
+V6.1,STU-08,P0,Học sinh bị deactivate hoặc không thuộc roster,Không dùng selection cũ sai phạm vi,NOT RUN REPORTED,,NOT RUN,Chua co test hoc sinh bi tat giua phien,pending-owner-review
+V6.1,STU-09,P1,Unmount/switch class nhiều lần,Cleanup subscriptions; không late state update,NOT RUN REPORTED,,PARTIAL,Roster test doi lop; chua do unmount rieng,pending-owner-review
+V6.1,STU-10,P0,Mở learn/project/lessons/submit trực tiếp,Route đúng và outlet context đủ,NOT RUN REPORTED,,NOT RUN,Chua mo route learn/project/lessons/submit truc tiep,pending-owner-review
+V6.1,STU-11,P0,Xem `/history/:courseIndex` hợp lệ và sai,Chỉ đọc; giới hạn buổi; lỗi/empty như baseline,NOT RUN REPORTED,,NOT RUN,Chua mo /history/:courseIndex,pending-owner-review
+V6.1,STU-12,P1,Back/forward và query unrelated,Navigation không mất thông tin ngoài ý muốn,NOT RUN REPORTED,,NOT RUN,Chua thu back/forward,pending-owner-review
+V6.1,STU-13,P0,"Active Spy join, exit, stale pointer; mock Showdown enabled riêng",Join/exit đúng session/precedence; giữ feature flags thật,NOT RUN REPORTED,,PARTIAL,useSpySession.listeners.test.js; chua bam lobby/start/join,pending-owner-review
+V6.1,STU-14,P1,Lesson resume/read tracking,Storage key và progress semantics không đổi,NOT RUN REPORTED,,PARTIAL,LessonsView.test.js auto-open resume; chua do read tracking tren may that,pending-owner-review
+V6.1,LES-01,P0,"Chọn program A, mở lesson rồi đổi B trước hydration",Không hiện editor A dưới B,PARTIAL REPORTED,,PARTIAL,lessonEditorSession.test.js chan save khi dang tai; chua render editor,pending-owner-review
+V6.1,LES-02,P0,"Dirty editor đổi program, cancel",Giữ nội dung và scope A,PARTIAL REPORTED,,PARTIAL,programSwitchAction confirm; chua bam Cancel tren UI,pending-owner-review
+V6.1,LES-03,P0,"Dirty editor đổi program, discard hoặc save",Đúng thứ tự và scope như baseline,PARTIAL REPORTED,,PARTIAL,programSwitchAction; chua bam discard/save tren UI,pending-owner-review
+V6.1,LES-04,P0,Save trong khi program chưa load,Không commit nhầm program,PARTIAL REPORTED,,PASS,canSaveLessons trong lessonEditorSession.test.js,pending-owner-review
+V6.1,LES-05,P0,Save reject từ mock service,Dirty/nội dung giữ lại; báo lỗi,PARTIAL REPORTED,,PARTIAL,Lessons.jsx catch khong goi setDirty(false); chua co test component,pending-owner-review
+V6.1,LES-06,P0,"Save success, reload/preview",Dữ liệu đúng; trạng thái dirty theo baseline,PARTIAL REPORTED,,NOT RUN,Chua reload preview sau save,pending-owner-review
+V6.1,LES-07,P0,Upload HTML mới rồi mock commit fail,Không xóa file cũ trước commit; không test trên Drive thật,PARTIAL REPORTED,,PASS,curriculumSaveOrder.test.js: commit loi thi khong xoa file,pending-owner-review
+V6.1,LES-08,P0,Mock cleanup fail sau save success,Không coi save thất bại nếu contract hiện hành đã thành công; có warning,PARTIAL REPORTED,,PASS,"curriculumSaveOrder.test.js: cleanupPending khi doc/xoa loi, save van resolve",pending-owner-review
+V6.1,LES-09,P1,Import HTML và preview lesson/exercise/resources,"Nội dung, sandbox, renderer, thresholds không đổi",PARTIAL REPORTED,,PARTIAL,LessonContent.test.js sandbox khong allow-scripts; chua import HTML tren UI,pending-owner-review
+V6.1,LES-10,P1,Program form CRUD bằng mock,"Defaults, validation, submit/cancel như cũ",PARTIAL REPORTED,,NOT RUN,Chua submit form chuong trinh bang mock UI,pending-owner-review
+V6.1,LES-11,P1,Lesson resource sync và editor close,"Không mất state, callbacks đúng scope",PARTIAL REPORTED,,NOT RUN,Chua dong editor sau sync tai nguyen,pending-owner-review
+V6.1,ADM-01,P1,"Class filters, search, tab, reload",Danh sách và persisted view đúng,UNREPORTED,,NOT RUN,Chua mo bo loc lop tren trinh duyet,pending-owner-review
+V6.1,ADM-02,P0,Class form create/edit/status với mock,Payload/defaults không đổi,UNREPORTED,,NOT RUN,Chua gui form tao/sua lop,pending-owner-review
+V6.1,ADM-03,P0,Thêm/xóa khóa đã học qua modal,Chỉ chỉnh history như baseline; không trigger Up Level,UNREPORTED,,PARTIAL,Classes.jsx goi addStudiedCourse; switchClassCourse khong co caller; chua mo modal,pending-owner-review
+V6.1,ADM-04,P1,"Student filter, form, review proposal",Không đổi selection/payload/approval flow,UNREPORTED,,NOT RUN,Chua mo form hoc sinh va duyet de xuat,pending-owner-review
+V6.1,ADM-05,P0,Report L09 trùng ở hai khóa,Scope đúng; không lẫn IDs,UNREPORTED,,PARTIAL,courseHistory.test.js tach cua so khoa; chua co fixture hai lop L09 tren UI,pending-owner-review
+V6.1,ADM-06,P0,Scope thiếu timestamp/history index invalid,"Không trả all records, destructive action bị khóa",PASS REPORTED,,PASS,"courseHistory.test.js: thieu moc thi filter tra mang rong, khong tra tat ca",pending-owner-review
+V6.1,ADM-07,P0,Bản ghi đúng thời điểm kết thúc khóa,"Cửa sổ `[start,end)` đúng",PASS REPORTED,,PASS,"courseHistory.test.js: cua so [start, end) loai dung moc ket thuc",pending-owner-review
+V6.1,ADM-08,P0,Mở confirm delete rồi đổi class/course/session,Không xóa sai scope; hủy nếu scope đổi,PARTIAL REPORTED,,PASS,reportDeleteGuard.test.js: doi courseKey thi confirm khong khop,pending-owner-review
+V6.1,ADM-09,P0,Report mới xuất hiện trong khi confirm/xóa cũ,Không ghi đè latest report mới theo guard hiện có,UNREPORTED,,PARTIAL,planReportRestore trong progressReports.test.js; chua chen report moi luc dang xoa tren UI,pending-owner-review
+V6.1,ADM-10,P0,Report list chạm giới hạn 400,Guard ngăn destructive operation thiếu dữ liệu,UNREPORTED,,PASS,reportDeleteBlockReason truncated chan xoa bai hoc khi danh sach bi cat,pending-owner-review
+V6.1,ADM-11,P0,Xóa một file thuộc latest attempt; nhiều file attempt trước,Latest attempt grouping đúng; không đổi học sinh khác,PASS REPORTED,,PASS,submissionAdmin.test.js latestFlagsAfterBulkDelete trong suite 398,pending-owner-review
+V6.1,ADM-12,P1,Copy cả lớp và xem chi tiết báo cáo,Nội dung/phạm vi như baseline; không thêm export mới,UNREPORTED,,NOT RUN,Chua copy bao cao tren UI,pending-owner-review
+V6.1,ADM-13,P1,"Dashboard, Analytics, Submissions, Settings smoke",Các route hiện có render và actions không regression,UNREPORTED,,NOT RUN,Chua smoke Dashboard/Analytics/Submissions/Settings tren trinh duyet,pending-owner-review
+V6.1,GAM-01,P1,"Mở hub, chọn game","5 game bật như baseline, Showdown vẫn tắt",PARTIAL REPORTED,,PARTIAL,adminGameCards khong them Showdown khi flag tat; chua mo hub,pending-owner-review
+V6.1,GAM-02,P0,"A→B, roster/attendance A trả trễ",Không ghi attendance A lên B,PARTIAL REPORTED,,PASS,useMiniGameAttendance.test.js bo roster lop A ve muon,pending-owner-review
+V6.1,GAM-03,P0,Server trả explicit [],Không dùng cached present IDs để lấp,PARTIAL REPORTED,,PASS,useMiniGameAttendance.test.js mang rong khong lay sessionStorage,pending-owner-review
+V6.1,GAM-04,P1,Attendance absent/error và retry,Fallback/error semantics được giữ; không trộn [] với absent,PARTIAL REPORTED,,PARTIAL,Hook giu loi tai; chua tach absent voi error bang test rieng,pending-owner-review
+V6.1,GAM-05,P1,"Đổi class, unmount, quay lại",Listener cleanup và sessionStorage scoping đúng,PARTIAL REPORTED,,PARTIAL,Doi lop trong hook test; chua unmount roi quay lai tren UI,pending-owner-review
+V6.1,GAM-06,P1,"Quay tên, Lật bài, Hộp bí ẩn, Đoán số",Gameplay smoke trên fixture; luật/âm thanh không đổi,NOT RUN REPORTED,,NOT RUN,Chua choi 4 game local,pending-owner-review
+V6.1,GAM-07,P0,Spy lobby/start/finish/join/exit với fixture,Session contract và UI flow không đổi,NOT RUN REPORTED,,NOT RUN,Chua chay lobby/start/finish/join Spy tren emulator day du,pending-owner-review
+V6.1,GAM-08,P1,Presentation routes và sound prefs,Hoạt động như baseline; không tải game vào page không dùng,UNREPORTED,,PARTIAL,Chunk presentation nam ngoai index.html; chua mo route trinh bay,pending-owner-review
+V6.1,REG-01,P1,Desktop 1440/1024; mobile 390/320; 700/701 breakpoint,"Navigation/layout không regression, không horizontal overflow mới",NOT RUN REPORTED,,NOT RUN,Khong mo viewport 1440/1024/390/320 vi app noi Firebase that,pending-owner-review
+V6.1,REG-02,P1,Light/dark mode,"Semantic tokens, contrast không suy giảm",NOT RUN REPORTED,,NOT RUN,Chua doi light/dark tren trinh duyet,pending-owner-review
+V6.1,REG-03,P1,"Keyboard, focus, modal Escape, disabled/loading",Behavior tương đương baseline,NOT RUN REPORTED,,PARTIAL,Modal.test.js xu ly Escape khi dang luu; chua duyet ban phim toan trang,pending-owner-review
+V6.1,REG-04,P0,"Protected routes, login/forbidden, legacy redirect",Không nới quyền admin,UNREPORTED,,PARTIAL,Rules emulator 56/56; chua bam login/forbidden tren trinh duyet,pending-owner-review
+V6.1,REG-05,P1,`npm run lint`,"Exit 0, không lỗi mới, báo warning delta; không suppress hàng loạt",PASS REPORTED,,PASS,"npm run lint exit 0, 0 loi, 839 canh bao, cung SHA",pending-owner-review
+V6.1,REG-06,P0,`npm test`,Toàn bộ unit tests cũ/mới pass hoặc ghi blocker rõ; không xóa tests,PASS REPORTED,,PASS,"npm test 72 file, 398 test, exit 0",pending-owner-review
+V6.1,REG-07,P0,`npm run test:migration`,"Pass, chỉ test library, không migrate thật",PASS REPORTED,,PASS,npm run test:migration 40/40 dry-run,pending-owner-review
+V6.1,REG-08,P0,`npm run test:rules` trên emulator test,Pass; không thay rules,PASS REPORTED,,PASS,npm run test:rules 56/56 cong 8085,pending-owner-review
+V6.1,REG-09,P0,`npm run build` với dummy env,"Pass, không lỗi unresolved imports",PASS REPORTED,,PASS,"npm run build exit 0, 409 module",pending-owner-review
+V6.1,REG-10,P1,`npm run audit:security:gate`,Ghi kết quả và dependency issue; không ép upgrade ngoài scope,PASS REPORTED,,PASS,"audit:security:gate exit 0, 6 moderate, khong sua lockfile",pending-owner-review
+V6.1,REG-11,P1,So sánh gzip initial JS/chunks cùng env,Mục tiêu không tăng >5%; không eager-load game/editor; nếu vượt cần giải trình/duyệt,PASS REPORTED,REG-11: index-only metric; remeasure full initial closure,PASS,"Tong gzip preload 334.29 kB; do lai cung cach V6.2, khong chi chunk index",pending-owner-review
+V6.1,REG-12,P1,Mock I/O call count trước/sau,Không tăng số lần query/listener do refactor; đo thực tế reads defer V6.2,NOT RUN REPORTED,,PARTIAL,So query la mock trong test V6.2; khong phai billed reads,pending-owner-review
+V6.1,REG-13,P1,"`git diff --check`, diff review","Không whitespace churn, secret, generated artifacts không cần thiết",UNREPORTED,,PASS,git diff --check exit 0 tren worktree docs; khong co secret trong diff code,pending-owner-review
+V6.1,REG-14,P0,"Handoff, unresolved P0, CI evidence","Trạng thái trung thực, không release tự động",PASS REPORTED,,PARTIAL,Handoff V6.1 ghi OWNER_ACCEPTED; cac NOT RUN khong doi thanh PASS,pending-owner-review
+V6.2,BASE-01,P0,Verified V6.1 candidate commit and clean/reconciled diff; preserve owner changes,,NO RESULT PROVIDED,,PASS,"V6.2 code fc1d53f, bien ban 9fecf58; khong reset worktree",pending-owner-review
+V6.2,BASE-02,P0,Isolated demo emulator / mock Drive; no production writes or secrets,,NO RESULT PROVIDED,,PASS,Suite dung mock va emulator; khong ghi production trong phien nay,pending-owner-review
+V6.2,BASE-03,P1,"Record same-environment baseline test counts, warnings, dependencies and metrics",,NO RESULT PROVIDED,,PASS,Chay lai lint/test/migration/rules/build/audit tren 9fecf58,pending-owner-review
+V6.2,BASE-04,P0,"Diff invariants: routes, flags, schema/rules/index/auth/lockfile, renderer unchanged",,NO RESULT PROVIDED,,PASS,"rules, indexes, package, lockfile, features, App, lessonHtml khong doi ke tu 515639a",pending-owner-review
+V6.2,DAT-01,P1,Analytics identical outputs; redundant student query eliminated only if equivalent,,NO RESULT PROVIDED,,PASS,analyticsData.test.js studentsInClassCodes; trang khong goi listStudentsByClassCodes,pending-owner-review
+V6.2,DAT-02,P1,No unused reports query for caller needing feedback only; other callers unaffected,,NO RESULT PROVIDED,,PASS,loadAnalyticsByClass includeReports false khong goi listReportsByClass,pending-owner-review
+V6.2,DAT-03,P1,Cold/warm cache call counts measured; same-key concurrent calls deduped,,NO RESULT PROVIDED,,PASS,adminDataCache.test.js va adminPanelData.test.js lan doc am,pending-owner-review
+V6.2,DAT-04,P0,A→B response A arrives last; no stale display or wrong scope mutation,,NO RESULT PROVIDED,,PASS,adminDataCache discarded va useSpySession bo callback muon,pending-owner-review
+V6.2,DAT-05,P0,Concurrent force refresh latest wins at cache and consumer,,NO RESULT PROVIDED,,PASS,adminPanelData.test.js giu file new-file,pending-owner-review
+V6.2,DAT-06,P0,Invalidation during pending fetch prevents stale cache and UI repopulation,,NO RESULT PROVIDED,,PASS,invalidate luc dang tai thi dashboard/report discarded,pending-owner-review
+V6.2,DAT-07,P1,"Failure not cached as empty; retry works, TTL and keys preserved",,NO RESULT PROVIDED,,PASS,loi offline khong thanh cache rong,pending-owner-review
+V6.2,DAT-08,P0,Explicit empty vs absent/error/partial distinguished; no cross-scope leakage,,NO RESULT PROVIDED,,PASS,diem danh mang rong va loc hoc sinh inactive,pending-owner-review
+V6.2,DAT-09,P1,Dashboard partial submission failures displayed accurately; unaffected class data retained,,NO RESULT PROVIDED,,PARTIAL,collectSettledSubmissions co test; chua bam UI Tong quan,pending-owner-review
+V6.2,DAT-10,P0,"Pagination/limits preserve report destructive guard, no silent truncation or new indexes",,NO RESULT PROVIDED,,PASS,reports.service.js khong doi; reportDeleteGuard van trong suite,pending-owner-review
+V6.2,LIVE-01,P1,Unrelated session field change does not resubscribe participant set,,NO RESULT PROVIDED,,PASS,doi speakerIndex khong goi lai subscribe participant,pending-owner-review
+V6.2,LIVE-02,P0,Class/session switch cancels old listeners and drops late callbacks,,NO RESULT PROVIDED,,PASS,"doi session, callback cu khong ghi STALE",pending-owner-review
+V6.2,LIVE-03,P1,Roster add/remove updates subscriptions correctly; no duplicates,,NO RESULT PROVIDED,,PASS,doi roster goi lai subscribe dung mot lan,pending-owner-review
+V6.2,LIVE-04,P0,Explicit [] attendance never replaced with cache; A→B race preserved,,NO RESULT PROVIDED,,PASS,useMiniGameAttendance.test.js,pending-owner-review
+V6.2,LIVE-05,P1,Unmount/rejoin/StrictMode cleanup balanced,,NO RESULT PROVIDED,,PARTIAL,unmount goi unsub; chua tach StrictMode,pending-owner-review
+V6.2,LIVE-06,P0,Spy lobby/start/join/finish/exit and existing flags/query contracts unchanged,,NO RESULT PROVIDED,,PARTIAL,spy.service.js khong doi; chua bam gameplay,pending-owner-review
+V6.2,LIVE-07,P1,Class lookup exact/alias/legacy fallback output equivalent; count calls,,NO RESULT PROVIDED,,PASS,classRoster.test.js dem doc.get va scan tren db gia,pending-owner-review
+V6.2,API-01,P0,Invalid inputs/unauthorized admin action rejected under existing contracts,,NO RESULT PROVIDED,,PARTIAL,validate input HTML cu van trong suite; chua goi Netlify that,pending-owner-review
+V6.2,API-02,P1,HTTP status/error mapping stable; sanitized diagnostics no PII/secrets,,NO RESULT PROVIDED,,PARTIAL,functionLog.test.js; khong co test HTTP moi,pending-owner-review
+V6.2,API-03,P0,Duplicate/retry mutation does not duplicate records where existing contract supports it; document gaps,,NO RESULT PROVIDED,,PARTIAL,doc code drive-complete-submission tra ban da co; khong co test handler,pending-owner-review
+V6.2,API-04,P1,Rate limiter scope documented; no unsupported distributed claims,,NO RESULT PROVIDED,,PASS,rateLimit.test.js; Map trong mot process,pending-owner-review
+V6.2,API-05,P0,Mock HTML upload success then commit fail/ambiguous timeout: old file preserved,,NO RESULT PROVIDED,,PASS,curriculumSaveOrder.test.js commit loi,pending-owner-review
+V6.2,API-06,P0,Pointer verification and cleanup failure preserves correct save state,,NO RESULT PROVIDED,,PASS,curriculumSaveOrder.test.js cleanupPending,pending-owner-review
+V6.2,API-07,P0,"Draft survives save reject, program switch not misapplied",,NO RESULT PROVIDED,,PARTIAL,lessonEditorSession.test.js; draft UI chua render,pending-owner-review
+V6.2,API-08,P0,Multi-file attempt and concurrent report deletion guard preserved; no cross-course fix claimed,,NO RESULT PROVIDED,,PASS,submissionAdmin.test.js va reportDeleteGuard.test.js,pending-owner-review
+V6.2,SEC-01,P0,Access matrix for public/admin/student/server get/list/write and Drive ACL,,NO RESULT PROVIDED,,PASS,ACCESS_AND_BACKUP_AUDIT.md van dung; rules khong doi,pending-owner-review
+V6.2,SEC-02,P0,Emulator protected route/rules regression; no access widening,,NO RESULT PROVIDED,,PASS,"rules 56/56, file rules khong doi nen khong noi quyen so voi 515639a",pending-owner-review
+V6.2,SEC-03,P0,Assess active student pastCourses/report privacy and role clues; confirmed P0 unresolved blocks release,,NO RESULT PROVIDED,,FAIL,student-flows.test.js cho phep list hoc sinh active cua lop mo khi chua dang nhap; spy-flows cho phep get participant. Can duyet rules. Chan phat hanh,pending-rules-approval
+V6.2,SEC-04,P1,"Secrets/config audit, six moderate findings documented; no force upgrades",,NO RESULT PROVIDED,,PASS,"audit gate exit 0, 6 moderate, khong npm audit fix",pending-owner-review
+V6.2,BKP-01,P1,"Backup included/excluded collections, limits and actual completeness recorded",,NO RESULT PROVIDED,,PASS,adminBackup.js tran 500/2000 va omitted,pending-owner-review
+V6.2,BKP-02,P0,Fixture partial read/failure cannot be represented as complete backup,,NO RESULT PROVIDED,,PASS,adminBackup.test.js complete false khi thieu chuong trinh hoac cham tran,pending-owner-review
+V6.2,BKP-03,P1,Metadata vs physical file distinction and restore dry-run design; no actual restore,,NO RESULT PROVIDED,,PASS,khong co nut restore; RESTORE_BACKUP.md van la dry-run thu cong,pending-owner-review
+V6.2,PERF-01,P1,Same-env full initial JS gzip closure measured before/after; <=5% growth or approved exception,,NO RESULT PROVIDED,,PASS,build lai ra cung index-le2ZAc7A.js gzip 50.09; tong preload 334.29 kB,pending-owner-review
+V6.2,PERF-02,P1,Dynamic game/editor routes not eager-loaded; route chunks reported,,NO RESULT PROVIDED,,PASS,"dist/index.html khong preload Showdown, Lessons, editor",pending-owner-review
+V6.2,PERF-03,P1,Fixture query/listener/returned-doc counts before/after for cold warm switch refresh,,NO RESULT PROVIDED,,PASS,"so lan goi mock trong analyticsData, adminPanelData, useSpySession",pending-owner-review
+V6.2,PERF-04,P1,Measured reductions or explicit reason; no increased I/O on unchanged flows,,NO RESULT PROVIDED,,PASS,khong them query o dashboard; thong ke bot query thua trong test,pending-owner-review
+V6.2,PERF-05,P1,"Existing game 20-player fixture/load if feasible, no production load; V6.3 broader test deferred",,NO RESULT PROVIDED,,PARTIAL,fixture 20 id trong useSpySession.listeners.test.js; khong phai 20 trinh duyet,pending-owner-review
+V6.2,REG-01,P0,Targeted residual V6.1 portal access/reload/join history smoke for affected paths,,NO RESULT PROVIDED,,PARTIAL,roster unit test pass; chua smoke reload/join tren trinh duyet,pending-owner-review
+V6.2,REG-02,P0,"Targeted curriculum save/dirty, report scope and protected route regression",,NO RESULT PROVIDED,,PARTIAL,save HTML va scope report co unit test; chua bam UI,pending-owner-review
+V6.2,REG-03,P1,"Existing Admin/student UI smoke on changed pages, no redesign",,NO RESULT PROVIDED,,NOT RUN,khong mo admin that vi cam doc/ghi production,pending-owner-review
+V6.2,REG-04,P0,Lint/unit/migration/rules/build/audit gate executed with actual exits and raw evidence,,NO RESULT PROVIDED,,PASS,"lint, test, migration, rules, build, audit deu exit 0 trong phien nay",pending-owner-review
+V6.2,REG-05,P1,"git diff --check, changed warnings and dependencies documented",,NO RESULT PROVIDED,,PASS,git diff --check exit 0; lint van 839 canh bao; lockfile khong doi,pending-owner-review
+V6.2,REG-06,P0,"Handoff all matrix IDs, risks, SHA and no unapproved changes; readiness accurate",,NO RESULT PROVIDED,,PARTIAL,"handoff V6.2 ghi READY_FOR_REVIEW, chua duoc owner nghiem thu; SEC-03 van mo",pending-owner-review
