@@ -7,7 +7,7 @@ import { submitProjectName } from '../../services/students.service.js';
 import { getErrorMessage } from '../../lib/firestore.js';
 import { isProjectNameAwaitingReview, projectNameAwaitingReview } from '../../lib/classFinalMode.js';
 
-export function ProjectNameSetup({ student }) {
+export function ProjectNameSetup({ student, classCode }) {
   const toast = useToast();
   const rejected = student.projectNameStatus === 'rejected';
   const [name, setName] = useState(
@@ -23,6 +23,8 @@ export function ProjectNameSetup({ student }) {
     setSubmitting(true);
     try {
       await submitProjectName(student.id, {
+        classCode,
+        studentName: student.fullName,
         projectName: name,
         projectTopic: topic,
         projectProblemSolution: problem,
@@ -57,7 +59,6 @@ export function ProjectNameSetup({ student }) {
                   Đã gửi: <em>{student.projectNameSubmission}</em>
                 </p>
               )}
-              {student.projectNameReviewNote && <p className="mt-1">{student.projectNameReviewNote}</p>}
             </div>
           )}
 

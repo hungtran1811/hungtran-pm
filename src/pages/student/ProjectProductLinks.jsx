@@ -31,7 +31,10 @@ export function ProjectProductLinks({
     }
     setSaving(true);
     try {
-      await submitProjectLinks(student.id, validated);
+      await submitProjectLinks(student.id, validated, {
+        classCode: student.classCode,
+        studentName: student.fullName,
+      });
       toast.success('Đã lưu liên kết sản phẩm.');
     } catch (error) {
       toast.error(getErrorMessage(error));

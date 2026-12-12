@@ -339,10 +339,10 @@ describe('student-facing Firestore rules', () => {
     await assertSucceeds(batch.commit());
   });
 
-  it('allows a complete four-field project proposal in an active project class', async () => {
+  it('denies a public project proposal write', async () => {
     const db = publicDb();
 
-    await assertSucceeds(
+    await assertFails(
       db.doc(`students/${PROPOSAL_STUDENT_ID}`).update(projectProposalSubmission()),
     );
   });
@@ -413,7 +413,7 @@ describe('student-facing Firestore rules', () => {
     await assertFails(db.doc(`students/${studentId}`).update(projectProposalSubmission()));
   });
 
-  it('allows progress report create with the matching student snapshot update', async () => {
+  it('denies a public progress report create', async () => {
     const db = publicDb();
     const reportId = 'report-1';
     const batch = db.batch();
@@ -455,7 +455,7 @@ describe('student-facing Firestore rules', () => {
       updatedAt: serverTimestamp(),
     });
 
-    await assertSucceeds(batch.commit());
+    await assertFails(batch.commit());
   });
 
   it('denies a progress report without a valid lessonKey', async () => {
@@ -523,10 +523,10 @@ describe('student-facing Firestore rules', () => {
     );
   });
 
-  it('allows saving an extra product link and rejects a non-https value', async () => {
+  it('denies public product link writes', async () => {
     const db = publicDb();
 
-    await assertSucceeds(
+    await assertFails(
       db.doc(`students/${FINAL_STUDENT_ID}`).update({
         projectGithubUrl: 'https://github.com/example/final-learning-app',
         projectCanvaUrl: '',
@@ -666,12 +666,21 @@ describe('student-facing Firestore rules', () => {
     await assertFails(materialSessionRef.get());
   });
 
-  it('rejects a class-wide student list and allows one open class', async () => {
+  it('denies public student reads by id and by class', async () => {
     const db = publicDb();
     await assertFails(db.collection('students').where('active', '==', true).get());
-    await assertSucceeds(
+    await assertFails(
       db.collection('students').where('classId', '==', CLASS_CODE).where('active', '==', true).get(),
     );
+    await assertFails(db.doc(`students/${STUDENT_ID}`).get());
+    await assertFails(db.doc(`classes/${CLASS_CODE}`).get());
+    await assertFails(db.doc('reports/report-1').get());
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await context.firestore().doc('admins/admin@test.com').set({ active: true });
+    });
+    const admin = testEnv.authenticatedContext('admin@test.com', { email: 'admin@test.com' }).firestore();
+    await assertSucceeds(admin.doc(`students/${STUDENT_ID}`).get());
+    await assertSucceeds(admin.doc(`classes/${CLASS_CODE}`).get());
   });
 
   it('rejects a progress report that does not update the student in the same batch', async () => {

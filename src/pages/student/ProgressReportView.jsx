@@ -6,7 +6,8 @@ import { Field, Textarea, Select } from '../../ui/components/Field.jsx';
 import { ToneSelect } from '../../ui/components/ToneSelect.jsx';
 import { useToast } from '../../ui/components/Toast.jsx';
 import { STAGES, STAGE_TONES, STATUSES, STATUS_TONES } from '../../constants/index.js';
-import { listReportsByStudent, submitProgressReport } from '../../services/reports.service.js';
+import { readReceipts } from '../../lib/studentDeviceReceipts.js';
+import { submitProgressReport } from '../../services/reports.service.js';
 import { formatDateTime, getErrorMessage } from '../../lib/firestore.js';
 import { reportTextError, resolveDifficulties } from '../../lib/progressReports.js';
 import { buildStudentLessonOptions, defaultLessonKey } from '../../lib/submissionLessons.js';
@@ -71,13 +72,8 @@ export function ProgressReportView({
   useEffect(() => {
     if (!student.id) return undefined;
     let cancelled = false;
-    listReportsByStudent(student.id, 20)
-      .then((rows) => {
-        if (!cancelled) setRecentReports(rows.filter((row) => row?.lessonKey));
-      })
-      .catch(() => {
-        if (!cancelled) setRecentReports([]);
-      });
+    const rows = readReceipts(classDoc?.classCode, student.id).filter((row) => row.kind === 'report');
+    setRecentReports(rows);
     return () => {
       cancelled = true;
     };

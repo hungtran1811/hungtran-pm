@@ -129,7 +129,7 @@ export function StudentPortalPage() {
 
   const chooseStudent = (student) => {
     setSelectedStudentId(student.id);
-    setSelectedStudent(student);
+    setSelectedStudent({ ...student, classCode });
     localStorage.setItem(studentStorageKey(classCode), student.id);
     const stayOnSubmit =
       FEATURE_DRIVE_SUBMISSION_ENABLED && location.pathname.endsWith('/submit');
@@ -597,7 +597,7 @@ export function StudentProjectRoute() {
     <div>
       {showProjectNameSection &&
         (showProjectSetup && !awaitingProjectReview ? (
-          <ProjectNameSetup student={student} />
+          <ProjectNameSetup student={student} classCode={classCode} />
         ) : (
           <ProjectNamePendingBanner student={student} />
         ))}

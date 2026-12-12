@@ -817,8 +817,7 @@ service cloud.firestore {
     }
 
     match /classes/{classId} {
-      allow read: if isAdmin() || isClassReadableByPortal(resource.data);
-      allow write: if isAdmin();
+      allow read, write: if isAdmin();
     }
 
     match /minigameAttendance/{classCode} {
@@ -869,25 +868,11 @@ service cloud.firestore {
     }
 
     match /students/{studentId} {
-      allow get: if isAdmin() || resource.data.active == true;
-      allow list: if isAdmin() || (
-        resource.data.active == true
-        && isHistoryVisibleClass(resource.data.classId)
-      );
-      allow create: if isAdmin();
-      allow update: if isAdmin()
-        || isValidPublicStudentSnapshotUpdate(studentId)
-        || isValidPublicProjectLinksUpdate(studentId)
-        || isValidPublicProjectNameSubmit(studentId)
-        || isValidPublicLessonProgressUpdate(studentId);
-      allow delete: if isAdmin();
+      allow get, list, create, update, delete: if isAdmin();
     }
 
     match /reports/{reportId} {
-      allow get: if isAdmin() || isReadableStudentReport(resource.data);
-      allow list: if isAdmin() || isReadableStudentReport(resource.data);
-      allow create: if isAdmin() || isValidPublicReportCreate(reportId);
-      allow update, delete: if isAdmin();
+      allow get, list, create, update, delete: if isAdmin();
     }
 
     match /submissions/{docId} {

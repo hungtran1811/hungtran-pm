@@ -36,8 +36,17 @@ export async function listPublicRoster(db, classCode) {
   const students = fallback.docs.map((snap) => ({
     id: snap.id,
     fullName: String(snap.data()?.fullName || '').trim(),
-    active: true,
-  }));
+  })).filter((student) => student.fullName);
   students.sort((a, b) => a.fullName.localeCompare(b.fullName, 'vi'));
   return { ok: true, body: { classCode: code, students } };
+}
+
+export async function loadVisibleClass(db, raw) {
+  const classSnap = await loadClass(db, raw);
+  if (!classSnap) return { ok: false, status: 404, error: 'Không tìm thấy lớp.' };
+  const data = classSnap.data() || {};
+  if (data.hidden === true || !OPEN_HISTORY.has(data.status)) {
+    return { ok: false, status: 403, error: 'Lớp này không mở.' };
+  }
+  return { ok: true, id: classSnap.id, data, classCode: data.classCode || classSnap.id };
 }

@@ -3,7 +3,8 @@ import { useOutletContext } from 'react-router-dom';
 import { Button } from '../../ui/components/Button.jsx';
 import { Field, Select } from '../../ui/components/Field.jsx';
 import { useToast } from '../../ui/components/Toast.jsx';
-import { listMyDriveSubmissions, submitDriveFiles } from '../../services/driveSubmission.service.js';
+import { submitDriveFiles } from '../../services/driveSubmission.service.js';
+import { readReceipts, rememberReceipt } from '../../lib/studentDeviceReceipts.js';
 import { filterRecordsByCourse } from '../../lib/courseHistory.js';
 import { upsertStudentSubmissionNote } from '../../lib/submissionStudentNotes.js';
 import { lessonKeysEqual } from '../../lib/submissionFileName.js';
@@ -48,20 +49,10 @@ export function DriveSubmitPage({
   const uploadingRef = useRef(false);
 
   const loadNotes = useCallback(() => {
-    if (!classCode || !student?.id || !student?.fullName) return;
-    listMyDriveSubmissions({
-      classCode,
-      studentId: student.id,
-      studentName: student.fullName,
-    })
-      .then((rows) => {
-        setNotes(filterRecordsByCourse(rows, classDoc, 'current', (row) => row.submittedAt));
-        setNotesError('');
-      })
-      .catch((err) => {
-        setNotesError(err?.message || 'Không tải được bài đã nộp.');
-      });
-  }, [classCode, classDoc, student?.id, student?.fullName]);
+    if (!classCode || !student?.id) return;
+    setNotes(readReceipts(classCode, student.id).filter((row) => row.kind === 'file'));
+    setNotesError('');
+  }, [classCode, student?.id]);
 
   useEffect(() => {
     loadNotes();
@@ -144,15 +135,24 @@ export function DriveSubmitPage({
       const originalFileNames =
         submitted.files?.map((item) => item.originalFileName).filter(Boolean) ||
         files.map((file) => file.name);
-      setNotes((prev) =>
-        upsertStudentSubmissionNote(prev, {
+      setNotes((prev) => {
+        const next = upsertStudentSubmissionNote(prev, {
           lessonKey,
           originalFileName: submitted.originalFileName || originalFileNames[0],
           originalFileNames,
           submittedAt: submitted.submittedAt,
           attempt: submitted.attempt,
-        }),
-      );
+        });
+        rememberReceipt(classCode, student.id, {
+          kind: 'file',
+          at: submitted.submittedAt || new Date().toISOString(),
+          lessonKey,
+          summary: 'Đã nộp bài',
+          fileNames: originalFileNames,
+          attempt: submitted.attempt,
+        });
+        return next;
+      });
       toast.success(originalFileNames.length > 1 ? `Đã nộp ${originalFileNames.length} file.` : 'Đã nộp bài.');
     } catch (err) {
       const message = err?.message || 'Không nộp được bài. Thử lại.';

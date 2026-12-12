@@ -18,7 +18,8 @@ import { appDb } from '../config/activeFirestore.js';
 import { toReportModel } from '../models/index.js';
 import { dateKey } from '../lib/firestore.js';
 import { validateProjectLinks } from '../lib/projectLinks.js';
-import { isValidLessonKey, normalizeLessonKey } from '../lib/submissionFileName.js';
+import { postStudentAction } from '../services/studentGate.service.js';
+import { rememberReceipt } from '../lib/studentDeviceReceipts.js';
 
 function reportsRef() {
   return collection(appDb(), 'reports');
@@ -143,72 +144,29 @@ export async function submitProgressReport({ student, classDoc, form }) {
 }
 
 async function writeProgressReport({ student, classDoc, form }) {
-  const batch = writeBatch(appDb());
-  const reportRef = doc(collection(appDb(), 'reports'));
-  const studentRef = doc(appDb(), 'students', student.id);
-
-  const lessonKey = normalizeLessonKey(form.lessonKey);
-  if (!isValidLessonKey(lessonKey)) {
-    throw new Error('Buổi học không hợp lệ.');
-  }
-
-  const progressPercent = Number(form.progressPercent);
-  const difficulties = resolveDifficulties(form.status, form.difficulties);
-  const linkValidation = validateProjectLinks({
-    githubUrl: form.projectGithubUrl ?? student.projectGithubUrl ?? '',
-    canvaUrl: form.projectCanvaUrl ?? student.projectCanvaUrl ?? '',
-    slidesUrl: form.projectSlidesUrl ?? student.projectSlidesUrl ?? '',
-    otherUrl: form.projectOtherUrl ?? student.projectOtherUrl ?? '',
-  });
-  if (linkValidation.error) {
-    throw new Error(linkValidation.error);
-  }
-
-  batch.set(reportRef, {
-    classId: classDoc.classCode,
+  const operationId = form.operationId || globalThis.crypto?.randomUUID?.() || `op${Date.now()}`;
+  const result = await postStudentAction({
+    action: 'submit-report',
+    operationId,
     classCode: classDoc.classCode,
     studentId: student.id,
     studentName: student.fullName,
-    projectName: student.projectName,
-    progressPercent,
-    stage: form.stage,
-    status: form.status,
-    doneToday: form.doneToday.trim(),
-    nextGoal: form.nextGoal.trim(),
-    difficulties,
-    projectGithubUrl: linkValidation.githubUrl,
-    projectCanvaUrl: linkValidation.canvaUrl,
-    projectSlidesUrl: linkValidation.slidesUrl,
-    projectOtherUrl: linkValidation.otherUrl,
-    submittedAt: serverTimestamp(),
-    submittedDateKey: dateKey(),
-    lessonKey,
-    source: 'student-form',
-    createdAt: serverTimestamp(),
+    form: {
+      lessonKey: form.lessonKey,
+      progressPercent: Number(form.progressPercent),
+      stage: form.stage,
+      status: form.status,
+      doneToday: form.doneToday,
+      nextGoal: form.nextGoal,
+      difficulties: form.difficulties,
+      github: form.projectGithubUrl,
+      canva: form.projectCanvaUrl,
+      slides: form.projectSlidesUrl,
+      other: form.projectOtherUrl,
+    },
   });
-
-  const stalled =
-    progressPercent <= Number(student.currentProgressPercent ?? 0)
-      ? Number(student.progressStalledCount ?? 0) + 1
-      : 0;
-
-  batch.update(studentRef, {
-    currentProgressPercent: progressPercent,
-    currentStage: form.stage,
-    currentStatus: form.status,
-    currentDifficulties: difficulties,
-    projectGithubUrl: linkValidation.githubUrl,
-    projectCanvaUrl: linkValidation.canvaUrl,
-    projectSlidesUrl: linkValidation.slidesUrl,
-    projectOtherUrl: linkValidation.otherUrl,
-    lastReportedAt: serverTimestamp(),
-    latestReportId: reportRef.id,
-    progressStalledCount: stalled,
-    updatedAt: serverTimestamp(),
-  });
-
-  await batch.commit();
-  return reportRef.id;
+  if (result.receipt) rememberReceipt(classDoc.classCode, student.id, result.receipt);
+  return result.receipt?.lessonKey || form.lessonKey;
 }
 
 export async function deleteProgressReportsAsAdmin(reports = [], { student, remainingReports = [] } = {}) {

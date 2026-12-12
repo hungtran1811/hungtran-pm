@@ -24,7 +24,11 @@ async function postGate(name, body, { admin = false } = {}) {
     throw new Error('Không kết nối được máy chủ. Chạy npm run dev:functions rồi tải lại trang.');
   }
   const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(payload.error || 'Không xử lý được yêu cầu.');
+  if (!response.ok) {
+    const error = new Error(payload.error || 'Không xử lý được yêu cầu.');
+    error.status = response.status;
+    throw error;
+  }
   return payload;
 }
 
@@ -34,6 +38,18 @@ export function resolveClassCode(input) {
 
 export function fetchClassRoster(classCode) {
   return postGate('class-roster', { classCode });
+}
+
+export function fetchClassContext(classCode) {
+  return postGate('class-context', { classCode });
+}
+
+export function fetchStudentWorkspace(classCode, studentId) {
+  return postGate('student-workspace', { classCode, studentId });
+}
+
+export function postStudentAction(body) {
+  return postGate('student-action', body);
 }
 
 export function auditClassAccessCode({ classCode, studentAccessCode }) {
