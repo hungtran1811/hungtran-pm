@@ -33,7 +33,9 @@ Cách port: lấy `git diff 7695b03 c7ad783`, bỏ toàn bộ `docs/v0/`, áp b�
 | Commit port | `97cc04977d8c0c191245f4f00b5a9f0016a5c5ae` (parent `cc4dde3`) |
 | Commit ghi SHA | `4610300` |
 | Commit corrective (W1/W2/W3 về `main`) | `021e15b10f60c4618a1bf892c1d709bedb631709` (parent `4610300`) |
-| Commit corrective Option B | Commit chứa bản tài liệu này (parent `021e15b`); SHA ghi trong báo cáo bàn giao và `git log` |
+| Commit corrective Option B | `326166a46c0b896e7df55dbdaec3f4e02dda6a7f` (parent `021e15b`) |
+| Commit hardening lỗi ghi W1/W2 | Commit chứa bản tài liệu này (parent `326166a`); SHA ghi trong báo cáo bàn giao và `git log` |
+| Pull Request | PR #2 (Draft) do Owner mở. Agent không tạo PR mới, không chuyển PR khỏi Draft |
 
 ## 4. File được port (so với `main`)
 
@@ -83,6 +85,10 @@ Commit corrective Option B (bỏ xác nhận lưu giả):
 14. `ProgressReportView.jsx`: như trên; bỏ badge "Đã gửi", "Máy này đã gửi lúc…", hậu tố "· đã gửi" ở danh sách buổi. `operationId` được giữ khi gửi lại cùng nội dung (server không tạo báo cáo thứ hai), đổi nội dung thì tạo `operationId` mới.
 15. `ProgressReportHistory.jsx`: thay danh sách biên lai bằng một câu: "Lịch sử báo cáo do giáo viên quản lý. Muốn biết báo cáo nào đã được ghi nhận, em hỏi giáo viên."
 16. Test: `student-action.test.js` (body đúng `{ message }`, không từ khóa lưu, cho 5 trạng thái và gửi lại), `ProgressReportView.test.js`, `ProgressReportHistory.test.js`, `ProjectNameSetup.test.js` (mới), `FinalProjectStudentView.test.js`. Probe thêm bảng Firestore trước/sau. Smoke kiểm tra câu trung lập, không chữ "đã gửi/đã lưu", không biên lai localStorage, đọc trực tiếp báo cáo vừa lưu bị 403, và dùng một browser context cho mỗi học sinh (mục 10).
+
+Commit hardening lỗi ghi W1/W2 (emulator/unit-test, Owner duyệt):
+17. `student-action.js`: nhánh lỗi 500 của `submit-proposal` và `submit-report` chờ tới ngưỡng `STUDENT_ACTION_MIN_RESPONSE_MS` như nhánh 200. Không đổi điều kiện ghi, không đổi câu trung lập, lỗi ghi vẫn là 500.
+18. `student-action.test.js`: 3 test mới (mục 12, "Lỗi ghi W1/W2").
 
 ## 6. Compare `main...cursor/v0-2-security-remediation-clean`
 
@@ -238,10 +244,12 @@ Kết luận này chỉ đúng cho emulator. **Smoke không chứng minh staging
 
 ## 11. Regression
 
+Chạy lại sau commit hardening lỗi ghi, ngày 2026-12-20 từ 22:45 đến 22:48 (UTC+7). Môi trường: Windows 10.0.26300, PowerShell, worktree `hungtran-pm-clean`, Firebase emulator project `demo-hungtran-gate1`, env Firebase giả, Edge headless. Không chạy Firebase hay Netlify thật. Log lưu ở `%TEMP%\g1-*.log` (không commit).
+
 | Lệnh | Kết quả |
 | --- | --- |
 | `npm run test:rules` | PASS — 69/69 |
-| `npm test -- --run` | PASS — 80 file, 436/436 (env Firebase giả `demo-*`, worktree không có `.env`). Log có stack `NetworkError` của happy-dom khi tải CSS CDN trong test bài giảng HTML, có sẵn từ trước, không làm test fail |
+| `npm test -- --run` | PASS — 80 file, 439/439 (gồm 3 test lỗi ghi W1/W2) (env Firebase giả `demo-*`, worktree không có `.env`). Log có stack `NetworkError` của happy-dom khi tải CSS CDN trong test bài giảng HTML, có sẵn từ trước, không làm test fail |
 | `npm run build` | PASS |
 | `npm run test:migration` | PASS — 40/40 |
 | `npm run lint` | PASS — 0 lỗi, 831 warning (836 ở `021e15b`). Giảm 5: `ProgressReportHistory.jsx` 5 → 1 và `ProgressReportView.jsx` 9 → 8 (bỏ icon, component lịch sử biên lai); các file sửa khác không đổi số warning. Warning còn lại trong các file Option B là `no-unused-vars` báo nhầm cho component chỉ dùng trong JSX (config ESLint hiện tại không bật rule JSX) và 3 import thừa trong `reports.service.js` có từ commit port, không đổi ở đây |
@@ -278,7 +286,19 @@ Không còn xác nhận lưu giả: học sinh chưa đủ điều kiện không
 
 Ngoài phạm vi W1/W2 và giữ nguyên: `update-links` trả "Đã lưu liên kết" vì luôn ghi; nộp file Drive giữ biên lai trên máy vì là upload thật. Biên lai `proposal`/`report` cũ còn trong localStorage của máy (nếu có) không còn được đọc hay hiển thị.
 
-Timing: `submit-proposal` và `submit-report` chờ tới ngưỡng tối thiểu trước khi trả 200 (mặc định 600 ms, biến tùy chọn `STUDENT_ACTION_MIN_RESPONSE_MS`; không cần đặt env mới). Probe đo 605–615 ms cho mọi trạng thái.
+Timing: `submit-proposal` và `submit-report` chờ tới ngưỡng tối thiểu trước khi trả 200 hoặc 500 (mặc định 600 ms, biến tùy chọn `STUDENT_ACTION_MIN_RESPONSE_MS`; không cần đặt env mới). Probe đo 600–610 ms cho mọi trạng thái (lần chạy 2026-12-20 22:45).
+
+**Lỗi ghi W1/W2** (unit test, `netlify/functions/student-action.test.js`, Firestore được mock):
+
+| Test | Cách gây lỗi | Kỳ vọng | Kết quả |
+| --- | --- | --- | --- |
+| W1: lỗi ghi đề xuất | `studentRef.update` throw, với học sinh bị từ chối và chưa gửi (hai trạng thái có ghi) | HTTP 500, body đúng `{"error":"Không lưu được thao tác."}`; không có câu trung lập, `message`, `saved`, `success`, `receipt`, `createdId`, "Đã gửi", "Đã lưu"; dữ liệu học sinh không đổi, không có lệnh ghi | PASS |
+| W2: lỗi transaction báo cáo | `db.runTransaction` throw, với học sinh đã duyệt và chưa gửi | HTTP 500, cùng body lỗi; không có câu trung lập, `saved`, `success`, `receipt`, `replay`, `reportId`; không có report, snapshot học sinh không đổi, không có lệnh ghi | PASS |
+| Timing nhánh 500 | Ngưỡng 60 ms, cả `update` và transaction đều lỗi | Mỗi phản hồi 500 ≥ 55 ms | PASS |
+
+Kiểm tra ngược: khi tạm gỡ bước chờ ở nhánh 500, test timing FAIL (`expected 0 to be greater than or equal to 55`); khôi phục thì PASS. Học sinh đã duyệt, chờ duyệt, legacy không có lệnh ghi đề xuất nên không thể gặp lỗi ghi và vẫn nhận câu trung lập, đúng như trước.
+
+Không có false-success response: request hợp lệ nhận câu trung lập 200; ghi thất bại nhận 500 kèm câu lỗi; không trường hợp nào trả câu trung lập khi lệnh ghi bắt buộc bị lỗi. Giới hạn: Firestore được mock trong unit test; chưa gây lỗi ghi thật trên emulator hay staging.
 
 **W3 — Banner Spy: cadence realtime theo `main`.**
 
@@ -299,7 +319,7 @@ Timing: `submit-proposal` và `submit-report` chờ tới ngưỡng tối thiể
 - **R3 (UX):** Học sinh không thấy tên dự án, %, link đã lưu, kết quả duyệt; hệ quả trực tiếp của Option A. Với Option B, học sinh cũng không biết đề xuất hay báo cáo đã được lưu chưa và phải hỏi giáo viên; nội dung form được giữ lại sau khi gửi để tránh mất bài.
 - **R4:** Replay Drive trả 200 cho `driveFileId` đã tồn tại (oracle ID); ID không đoán được, không lộ metadata.
 - **R5:** Rules và functions mới chưa deploy. Production vẫn chạy rules cũ (dữ liệu riêng vẫn đọc được trên production) tới khi Owner deploy functions + client rồi rules. Chưa kiểm tra trên staging; mọi bằng chứng ở mục 8–10 là emulator.
-- **R6 (thấp):** Ngưỡng 600 ms che chênh lệch ghi/không ghi trong điều kiện bình thường. Nếu Firestore chậm hơn ngưỡng, nhánh có ghi có thể chậm hơn; cần đo lặp, biết đúng tên học sinh, và bị rate limit 40 lần/IP.
+- **R6 (thấp):** Ngưỡng 600 ms che chênh lệch ghi/không ghi trong điều kiện bình thường, kể cả nhánh lỗi 500. Khi hạ tầng lỗi, mã 500 vẫn chỉ xuất hiện ở trạng thái có ghi, nên gián tiếp cho biết trạng thái đó; cần lỗi Firestore thật mới quan sát được. Nếu Firestore chậm hơn ngưỡng, nhánh có ghi có thể chậm hơn; cần đo lặp, biết đúng tên học sinh, và bị rate limit 40 lần/IP.
 - **R7:** Rules Showdown và Spy giữ nguyên `main` theo yêu cầu: guest trong lớp đang mở vẫn đọc được `showdownSessions/*/participants` (tên, điểm) và một phần `spySessions/*` (gồm `presentStudentIds`). Showdown đang tắt cờ; Spy đang bật. Thuộc Gate 2/V0.3, không xử lý trong Gate 1.
 - **R8:** Luồng phản hồi kiến thức và upload code (cờ tắt) đọc collection nay Admin-only; bật lại cờ sẽ bị permission-denied tới khi chuyển sang function. Test ranh giới khóa hai cờ ở `false`.
 
@@ -321,9 +341,30 @@ Timing: `submit-proposal` và `submit-report` chờ tới ngưỡng tối thiể
 | Unit, build, migration, lint | PASS |
 | W1, W2 (Option B) | Ghi theo `main`; phản hồi trung lập, không false-success ở response, UI, localStorage (mục 9, 10, 12) |
 | W3 | Theo `main` (mục 12) |
-| Staging / production | NOT RUN — chưa kiểm tra, không kết luận |
+| Lỗi ghi W1/W2: HTTP 500, không false-success, timing nhánh lỗi | PASS (unit test, Firestore mock) |
+| Staging validation (W1, W2, Admin thấy report, học sinh đọc report bị 403, cổng học sinh và Admin cùng lúc trên một máy) | **BLOCKED** — chưa có Firebase project riêng cho staging (mục 16) |
+| Production | NOT RUN — không kiểm tra, không thay đổi |
 | Production change | Không có |
 
 **Gate 1 security trên branch clean: PASS trên emulator.** Không còn UX xác nhận lưu giả cho đề xuất và báo cáo, mọi lệnh kiểm tra đều chạy và qua. Chưa phải Production Ready: cần Owner review, kiểm tra staging (R5), và quyết định Gate 2 cho R7.
 
-Chưa tạo Pull Request, chưa merge, chưa push `main`, chưa deploy production, chưa đổi rules/dữ liệu/secret production, chưa chạy migration thật. Chưa bắt đầu Gate 2.
+PR #2 vẫn là Draft và chỉ nên chuyển khỏi Draft khi staging gate ở mục 16 đạt. Agent không tạo PR mới, chưa merge, chưa push `main`, chưa deploy production, chưa đổi rules/dữ liệu/secret production, chưa chạy migration thật. Chưa bắt đầu Gate 2.
+
+## 16. Staging validation
+
+**BLOCKED** (kiểm tra ngày 2026-12-20 22:40 UTC+7). Không tạo hạ tầng mới, không chạy gì trên Firebase hay Netlify thật.
+
+- `.firebaserc` chỉ có `default: hungtran-pm`, là production.
+- Danh sách Firebase project của tài khoản (chỉ đọc) không có project staging nào cho hungtran-pm. `hungtran-expense-staging` thuộc ứng dụng khác nên không dùng.
+- `netlify.toml` không có context staging. Deploy preview dùng biến môi trường Firebase production, nên `submit-proposal`/`submit-report` trên preview sẽ ghi vào dữ liệu production. Vì vậy preview không phải staging an toàn.
+
+| Mục staging | Trạng thái |
+| --- | --- |
+| W1 5 trạng thái trên Firebase thật | BLOCKED |
+| W2 5 trạng thái, gửi lại cùng `operationId`, khác nội dung | BLOCKED |
+| Admin thấy report; học sinh đọc report bằng direct URL/query bị 403 | BLOCKED |
+| Cổng học sinh và trang Admin "Báo cáo & nộp bài" mở cùng lúc trên một máy (HTTP/2) | BLOCKED |
+
+Điều kiện để bỏ BLOCKED, do Owner tạo hoặc chỉ định: một Firebase project tách khỏi production có rules và functions của branch này; một Netlify site hoặc branch deploy trỏ vào project đó với env không phải production; fixture giả cho 5 trạng thái và một tài khoản Admin test. Khi đó cần chạy lại các mục trên và kiểm tra rollback (deploy lại `firestore.rules` của `cc4dde3` lên staging).
+
+Bằng chứng hiện có cho các mục này chỉ từ emulator (mục 9, 10) và unit test (mục 12).

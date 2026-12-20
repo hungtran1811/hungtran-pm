@@ -144,6 +144,8 @@ export async function handler(event) {
   } catch (error) {
     if (error.status) return json(error.status, { error: error.message });
     logFunctionError('student-action', 'STUDENT_ACTION_FAILED', error);
+    // Only states that write can fail here; without the floor a fast 500 would mark them.
+    if (action === 'submit-proposal' || action === 'submit-report') await padResponse(startedAt);
     return json(500, { error: 'Không lưu được thao tác.' });
   }
 }

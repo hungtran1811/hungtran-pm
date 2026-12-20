@@ -1,14 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const store = vi.hoisted(() => ({ students: {}, reports: {}, classes: {}, writes: [] }));
+const store = vi.hoisted(() => ({ students: {}, reports: {}, classes: {}, writes: [], failUpdate: false, failTransaction: false }));
 
 vi.mock('./_lib/appCheck.js', () => ({ requireAppCheck: vi.fn(async () => ({ ok: true })) }));
+vi.mock('./_lib/functionLog.js', () => ({ logFunctionError: vi.fn() }));
 vi.mock('./_lib/firebaseAdmin.js', () => {
   const ref = (col, id) => ({
     col,
     id,
     get: async () => ({ id, exists: Boolean(store[col][id]), data: () => store[col][id] }),
     update: async (patch) => {
+      if (store.failUpdate) throw new Error('DEADLINE_EXCEEDED');
       store.writes.push({ col, id, patch });
       store[col][id] = { ...store[col][id], ...patch };
     },
@@ -16,17 +18,20 @@ vi.mock('./_lib/firebaseAdmin.js', () => {
   return {
     getAdminDb: () => ({
       collection: (col) => ({ doc: (id) => ref(col, id) }),
-      runTransaction: async (fn) => fn({
-        get: (target) => target.get(),
-        set: (target, data) => {
-          store.writes.push({ col: target.col, id: target.id, patch: data });
-          store[target.col][target.id] = data;
-        },
-        update: (target, patch) => {
-          store.writes.push({ col: target.col, id: target.id, patch });
-          store[target.col][target.id] = { ...store[target.col][target.id], ...patch };
-        },
-      }),
+      runTransaction: async (fn) => {
+        if (store.failTransaction) throw new Error('ABORTED');
+        return fn({
+          get: (target) => target.get(),
+          set: (target, data) => {
+            store.writes.push({ col: target.col, id: target.id, patch: data });
+            store[target.col][target.id] = data;
+          },
+          update: (target, patch) => {
+            store.writes.push({ col: target.col, id: target.id, patch });
+            store[target.col][target.id] = { ...store[target.col][target.id], ...patch };
+          },
+        });
+      },
     }),
   };
 });
@@ -52,6 +57,14 @@ function expectNeutral(res) {
   expect(res.statusCode).toBe(200);
   expect(JSON.parse(res.body)).toEqual({ message: STUDENT_REQUEST_RECEIVED });
   for (const word of STORED_CLAIMS) expect(res.body).not.toContain(word);
+}
+
+// A failed write is an error, never the neutral answer of an accepted request.
+function expectWriteError(res) {
+  expect(res.statusCode).toBe(500);
+  expect(JSON.parse(res.body)).toEqual({ error: 'Không lưu được thao tác.' });
+  expect(res.body).not.toContain(STUDENT_REQUEST_RECEIVED);
+  for (const word of [...STORED_CLAIMS, 'message']) expect(res.body).not.toContain(word);
 }
 
 const STATES = {
@@ -88,6 +101,8 @@ const REPORT_FORM = { lessonKey: 'L13', progressPercent: 40, stage: 'Xây dựng
 beforeEach(() => {
   process.env.STUDENT_ACTION_MIN_RESPONSE_MS = '0';
   store.writes = [];
+  store.failUpdate = false;
+  store.failTransaction = false;
   store.reports = {};
   store.classes = {
     WEB1: { classCode: 'WEB1', status: 'active', hidden: false, finalMode: 'project', curriculumPhase: 'final' },
@@ -198,6 +213,50 @@ describe('student-action does not reveal proposal state', () => {
       await timed({ action: 'submit-proposal', classCode: 'WEB1', studentId: 'none', studentName: 'Hoc Sinh none', form: PROPOSAL }),
       await timed({ action: 'submit-report', classCode: 'WEB1', studentId: 'none', studentName: 'Hoc Sinh none', operationId: 'op-pad-none-1', form: REPORT_FORM }),
       await timed({ action: 'submit-report', classCode: 'WEB1', studentId: 'approved', studentName: 'Hoc Sinh approved', operationId: 'op-pad-ok-1', form: REPORT_FORM }),
+    ];
+    for (const ms of durations) expect(ms).toBeGreaterThanOrEqual(55);
+  });
+});
+
+describe('student-action reports a failed write as an error', () => {
+  it('W1: answers 500 and stores nothing when the proposal update fails', async () => {
+    store.failUpdate = true;
+    for (const id of ['rejected', 'none']) {
+      const before = { ...store.students[id] };
+      const res = await call({ action: 'submit-proposal', classCode: 'WEB1', studentId: id, studentName: `Hoc Sinh ${id}`, form: PROPOSAL });
+      expectWriteError(res);
+      expect(store.students[id]).toEqual(before);
+    }
+    expect(store.writes).toEqual([]);
+  });
+
+  it('W2: answers 500 and stores no report or student snapshot when the transaction fails', async () => {
+    store.failTransaction = true;
+    const before = JSON.parse(JSON.stringify(store.students));
+    for (const id of ['approved', 'none']) {
+      const res = await call({
+        action: 'submit-report', classCode: 'WEB1', studentId: id, studentName: `Hoc Sinh ${id}`, operationId: `op-fail-${id}-1`, form: REPORT_FORM,
+      });
+      expectWriteError(res);
+    }
+    expect(store.reports).toEqual({});
+    expect(store.students).toEqual(before);
+    expect(store.writes).toEqual([]);
+  });
+
+  it('pads the 500 answers to the same floor as accepted requests', async () => {
+    process.env.STUDENT_ACTION_MIN_RESPONSE_MS = '60';
+    store.failUpdate = true;
+    store.failTransaction = true;
+    const timed = async (body) => {
+      const started = Date.now();
+      const res = await call(body);
+      expect(res.statusCode).toBe(500);
+      return Date.now() - started;
+    };
+    const durations = [
+      await timed({ action: 'submit-proposal', classCode: 'WEB1', studentId: 'none', studentName: 'Hoc Sinh none', form: PROPOSAL }),
+      await timed({ action: 'submit-report', classCode: 'WEB1', studentId: 'approved', studentName: 'Hoc Sinh approved', operationId: 'op-fail-pad-1', form: REPORT_FORM }),
     ];
     for (const ms of durations) expect(ms).toBeGreaterThanOrEqual(55);
   });
