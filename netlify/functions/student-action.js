@@ -61,11 +61,13 @@ export async function handler(event) {
     if (action === 'submit-proposal') {
       const plan = buildProposalWrite(student, classData, body.form || {});
       if (!plan.ok) return json(plan.status, { error: plan.error });
-      await studentRef.update({
-        ...plan.patch,
-        projectNameSubmittedAt: FieldValue.serverTimestamp(),
-        updatedAt: FieldValue.serverTimestamp(),
-      });
+      if (plan.patch) {
+        await studentRef.update({
+          ...plan.patch,
+          projectNameSubmittedAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      }
       return json(200, {
         receipt: { kind: 'proposal', at: new Date().toISOString(), summary: 'Đã gửi đề xuất dự án' },
       });

@@ -21,6 +21,7 @@ import { normalizeKey } from '../lib/firestore.js';
 import { validateProjectLinks } from '../lib/projectLinks.js';
 import { isLegacyUnapprovedProject, meaningfulProjectName } from '../lib/classFinalMode.js';
 import { postStudentAction } from './studentGate.service.js';
+import { rememberReceipt } from '../lib/studentDeviceReceipts.js';
 import { DEFAULT_STAGE, DEFAULT_STATUS } from '../constants/index.js';
 
 function studentsRef() {
@@ -237,7 +238,7 @@ export async function submitProjectName(studentId, {
     throw new Error('Các tính năng dự kiến tối đa 800 ký tự.');
   }
 
-  await postStudentAction({
+  const result = await postStudentAction({
     action: 'submit-proposal',
     classCode,
     studentId,
@@ -249,6 +250,7 @@ export async function submitProjectName(studentId, {
       projectPlannedFeatures: features,
     },
   });
+  if (result?.receipt) rememberReceipt(classCode, studentId, result.receipt);
 }
 
 export async function submitProjectLinks(studentId, links, { classCode, studentName, confirmClear = [] } = {}) {

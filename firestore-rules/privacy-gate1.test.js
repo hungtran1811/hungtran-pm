@@ -249,4 +249,31 @@ describe('Gate 1 privacy matrix (Option A)', () => {
       await assertFails(db.collectionGroup('participants').get());
     }
   });
+
+  it('11. guest and student cannot infer proposal state; admin reads it', async () => {
+    const statusQueries = [
+      ['projectNameStatus', '==', 'approved'],
+      ['projectNameStatus', '==', 'pending'],
+      ['projectNameStatus', 'in', ['approved', 'pending', 'rejected']],
+      ['projectName', '!=', ''],
+    ];
+    const outsiders = [
+      guestDb(),
+      studentDb(STUDENT_A),
+      signedInNonAdminDb(),
+      testEnv.authenticatedContext('uid-forged-step', { studentId: STUDENT_A, projectStep: 'approved' }).firestore(),
+    ];
+    for (const db of outsiders) {
+      for (const id of [STUDENT_A, STUDENT_B]) await assertFails(db.doc(`students/${id}`).get());
+      for (const [field, op, value] of statusQueries) {
+        await assertFails(db.collection('students').where(field, op, value).get());
+        await assertFails(db.collection('students').where('classId', '==', CLASS_CODE).where(field, op, value).get());
+      }
+      await assertFails(db.collection('students').get());
+    }
+    const admin = adminDb();
+    const snap = await assertSucceeds(admin.doc(`students/${STUDENT_A}`).get());
+    if (snap.data()?.projectNameStatus !== 'approved') throw new Error('Admin must read projectNameStatus');
+    await assertSucceeds(admin.collection('students').where('projectNameStatus', '==', 'approved').get());
+  });
 });

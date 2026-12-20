@@ -12,13 +12,8 @@ import { StudentPicker } from '../../features/student-portal/components/StudentP
 import { studentStorageKey, useStudentClassRoster } from '../../features/student-portal/hooks/useStudentClassRoster.js';
 import { useStudentGameEntry } from '../../features/student-portal/hooks/useStudentGameEntry.js';
 import { getCurriculumProgram } from '../../services/curriculum.service.js';
-import { ProjectNamePendingBanner, ProjectNameSetup } from './ProjectNameSetup.jsx';
-import {
-  isStudentProjectPending,
-  studentNeedsProposal,
-  studentProjectStepLabel,
-  studentProjectStepShort,
-} from '../../lib/studentPortalDto.js';
+import { ProjectNameSetup } from './ProjectNameSetup.jsx';
+import { classUsesProjectNames } from '../../lib/classFinalMode.js';
 import {
   FEATURE_DRIVE_SUBMISSION_ENABLED,
   FEATURE_SPY_GAME_ENABLED,
@@ -282,7 +277,7 @@ export function StudentPhaseHome() {
   const projectTo = projectWorkspace ? studentProjectPath(classCode) : studentSubmitPath(classCode);
   const sessionLabel = total > 0 ? `${current}/${total}` : String(current || '—');
   const projectTitle = projectWorkspace ? 'Dự án cá nhân' : 'Bài nộp theo buổi';
-  const stageLabel = projectWorkspace ? studentProjectStepLabel(student) : 'Học kiến thức';
+  const stageLabel = projectWorkspace ? 'Đề xuất, báo cáo và nộp sản phẩm' : 'Học kiến thức';
   const sessions = classRoadmapSessions(classDoc, program);
   const historyOnly = classDoc?.status === 'completed' || classDoc?.status === 'archived';
   const tasks = [
@@ -384,17 +379,11 @@ export function StudentPhaseHome() {
         </div>
       </section>
 
-      <div className={`grid gap-2 sm:gap-3 ${projectWorkspace ? 'grid-cols-2' : 'grid-cols-1'}`}>
+      <div className="grid grid-cols-1 gap-2 sm:gap-3">
         <article className="card surface-hover px-3 py-4 sm:px-5">
           <b className="block text-2xl font-semibold tracking-tight text-ink">{sessionLabel}</b>
           <p className="mt-1 text-[11px] font-medium text-muted">Buổi hiện tại</p>
         </article>
-        {projectWorkspace ? (
-          <article className="card surface-hover px-3 py-4 sm:px-5">
-            <b className="block text-2xl font-semibold tracking-tight text-ink">{studentProjectStepShort(student)}</b>
-            <p className="mt-1 text-[11px] font-medium text-muted">Đề xuất dự án</p>
-          </article>
-        ) : null}
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(16rem,0.75fr)]">
@@ -566,12 +555,11 @@ export function StudentProjectRoute() {
       />
     );
   }
-  const showProjectSetup = studentNeedsProposal(student, classDoc, program);
+  const showProjectSetup = classUsesProjectNames(classDoc, program);
 
   return (
     <div>
       {showProjectSetup ? <ProjectNameSetup student={student} classCode={classCode} /> : null}
-      {isStudentProjectPending(student) ? <ProjectNamePendingBanner /> : null}
       <Suspense
         fallback={
           <div className="flex min-h-[8rem] items-center justify-center text-sm text-slate-500">

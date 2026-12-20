@@ -35,7 +35,10 @@ const handlers = {
 const SECRETS = [
   'DuAnBiMat', 'ChuDeRieng', 'GhiChuAdmin', 'github.com/private', 'report-secret',
   'NoiDungBaoCao', 'drive-victim', 'WEB1_NanNhan', 'bai-nan-nhan', 'SECRET-CODE', '"currentProgressPercent"',
+  'TenCho', 'LyDoRieng', 'Legacy app', 'projectStep', 'canSubmit',
 ];
+const STATE_WORDS = ['approved', 'pending', 'rejected', 'propose', 'duyệt'];
+const PROBE_STUDENTS = { a: 'An Probe', p: 'Phuong Probe', r: 'Rang Probe', l: 'Lan Probe', n: 'Nam Probe' };
 
 async function seed() {
   const db = getAdminDb();
@@ -61,6 +64,10 @@ async function seed() {
     db.doc('classes/WEB2').set({ classCode: 'WEB2', status: 'active', hidden: false, finalMode: 'project' }),
     db.doc('students/a').set({ fullName: 'An Probe', classId: 'WEB1', ...privateFields }),
     db.doc('students/b').set({ fullName: 'Binh Probe', classId: 'WEB2', ...privateFields }),
+    db.doc('students/p').set({ fullName: 'Phuong Probe', classId: 'WEB1', active: true, projectNameStatus: 'pending', projectNameSubmission: 'TenCho' }),
+    db.doc('students/r').set({ fullName: 'Rang Probe', classId: 'WEB1', active: true, projectNameStatus: 'rejected', projectNameReviewNote: 'LyDoRieng' }),
+    db.doc('students/l').set({ fullName: 'Lan Probe', classId: 'WEB1', active: true, projectName: 'Legacy app' }),
+    db.doc('students/n').set({ fullName: 'Nam Probe', classId: 'WEB1', active: true }),
     db.doc('reports/report-secret').set({ classCode: 'WEB1', studentId: 'a', doneToday: 'NoiDungBaoCao', progressPercent: 73 }),
     db.doc('submissions/sub-victim').set({
       classCode: 'WEB1', studentId: 'a', driveFileId: 'drive-victim',
@@ -129,6 +136,76 @@ async function api(base, probe, expected, name, { method = 'POST', body, query =
   record(probe, expected, res.status, await res.text());
 }
 
+async function postJson(base, name, body) {
+  const res = await fetch(`${base}/.netlify/functions/${name}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return { status: res.status, text: await res.text() };
+}
+
+function sameForEveryState(probe, answers, normalize) {
+  const leaked = answers.flatMap(({ text }) => [...SECRETS, ...STATE_WORDS].filter((word) => text.includes(word)));
+  const shapes = new Set(answers.map(normalize));
+  const pass = shapes.size === 1 && leaked.length === 0 && answers.every(({ status }) => status === 200);
+  results.push({
+    probe,
+    expected: '200, one shape',
+    actual: `${[...new Set(answers.map(({ status }) => status))].join('/')}, ${shapes.size} shape(s)`,
+    leaked: [...new Set(leaked)].join(',') || '-',
+    result: pass ? 'PASS' : 'FAIL',
+  });
+}
+
+function withoutIdentity({ status, text }) {
+  const body = JSON.parse(text);
+  if (body.student) body.student = { ...body.student, id: '', fullName: '' };
+  if (body.receipt?.at) body.receipt.at = '';
+  return JSON.stringify({ status, body });
+}
+
+async function proposalStateProbes(base) {
+  const ids = Object.keys(PROBE_STUDENTS);
+  const workspaces = [];
+  for (const id of ids) workspaces.push(await postJson(base, 'student-workspace', { classCode: 'WEB1', studentId: id }));
+  sameForEveryState('API state inference: student-workspace approved/pending/rejected/legacy/none', workspaces, withoutIdentity);
+
+  const proposal = {
+    projectName: 'Ten moi tu probe',
+    projectTopic: 'Chu de probe',
+    projectProblemSolution: 'Van de va cach giai quyet probe',
+    projectPlannedFeatures: 'Tinh nang mot, hai, ba',
+  };
+  const proposals = [];
+  for (const id of ids) {
+    proposals.push(await postJson(base, 'student-action', {
+      action: 'submit-proposal', classCode: 'WEB1', studentId: id, studentName: PROBE_STUDENTS[id], form: proposal,
+    }));
+  }
+  sameForEveryState('API state inference: submit-proposal response for every state', proposals, withoutIdentity);
+
+  const reports = [];
+  for (const id of ids) {
+    reports.push(await postJson(base, 'student-action', {
+      action: 'submit-report', classCode: 'WEB1', studentId: id, studentName: PROBE_STUDENTS[id], operationId: `probe-${id}-0001`,
+      form: { lessonKey: 'L13', progressPercent: 30, stage: 'Xây dựng sản phẩm', status: 'Đang làm', doneToday: 'Lam xong trang chu', nextGoal: 'Lam trang dang nhap' },
+    }));
+  }
+  sameForEveryState('API state inference: submit-report response for every state', reports, withoutIdentity);
+
+  const db = getAdminDb();
+  const [approved, legacy, fresh] = await Promise.all(['a', 'l', 'n'].map((id) => db.doc(`students/${id}`).get()));
+  const kept = approved.get('projectNameStatus') === 'approved'
+    && approved.get('projectNameSubmission') === 'DuAnBiMat'
+    && approved.get('projectName') === 'DuAnBiMat'
+    && legacy.get('projectName') === 'Legacy app'
+    && !legacy.get('projectNameStatus');
+  results.push({ probe: 'Data: approved and legacy names untouched by resubmission', expected: 'unchanged', actual: kept ? 'unchanged' : 'changed', leaked: 'n/a', result: kept ? 'PASS' : 'FAIL' });
+  const stored = fresh.get('projectNameStatus') === 'pending' && fresh.get('projectNameSubmission') === 'Ten moi tu probe';
+  results.push({ probe: 'Data: new student proposal stored as pending for admin', expected: 'pending', actual: fresh.get('projectNameStatus') || 'none', leaked: 'n/a', result: stored ? 'PASS' : 'FAIL' });
+}
+
 async function firestoreDoc(probe, expected, path, token) {
   const res = await fetch(`http://${EMULATOR}/v1/projects/${PROJECT_ID}/databases/(default)/documents/${path}`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -186,15 +263,32 @@ try {
     await firestoreDoc(`URL ${label}: classes/WEB1`, [403], 'classes/WEB1', token);
     await firestoreQuery(`Query ${label}: reports where studentId == a`, [403], 'reports', 'studentId', 'a', token);
     await firestoreQuery(`Query ${label}: students where classId == WEB1`, [403], 'students', 'classId', 'WEB1', token);
+    await firestoreQuery(`Query ${label}: students where projectNameStatus == approved`, [403], 'students', 'projectNameStatus', 'approved', token);
+    await firestoreQuery(`Query ${label}: students where projectNameStatus == pending`, [403], 'students', 'projectNameStatus', 'pending', token);
   }
+  await proposalStateProbes(base);
   await firestoreDoc('URL guest: public curriculumPrograms/web', [200], 'curriculumPrograms/web', '');
   for (const path of ['students/a', 'reports/report-secret', 'submissions/sub-victim', 'classes/WEB1']) {
     const res = await fetch(`http://${EMULATOR}/v1/projects/${PROJECT_ID}/databases/(default)/documents/${path}`, {
       headers: { Authorization: `Bearer ${adminToken}` },
     });
-    await res.text();
-    results.push({ probe: `URL admin: ${path}`, expected: '200', actual: res.status, leaked: 'n/a (admin)', result: res.status === 200 ? 'PASS' : 'FAIL' });
+    const text = await res.text();
+    const full = path !== 'students/a' || (text.includes('DuAnBiMat') && text.includes('approved') && text.includes('currentProgressPercent'));
+    results.push({ probe: `URL admin: ${path}`, expected: '200', actual: res.status, leaked: 'n/a (admin)', result: res.status === 200 && full ? 'PASS' : 'FAIL' });
   }
+  const adminQuery = await fetch(`http://${EMULATOR}/v1/projects/${PROJECT_ID}/databases/(default)/documents:runQuery`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+    body: JSON.stringify({ structuredQuery: { from: [{ collectionId: 'students' }], where: { fieldFilter: { field: { fieldPath: 'projectNameStatus' }, op: 'EQUAL', value: { stringValue: 'pending' } } } } }),
+  });
+  const adminQueryText = await adminQuery.text();
+  results.push({
+    probe: 'Query admin: students where projectNameStatus == pending',
+    expected: '200 + rows',
+    actual: adminQuery.status,
+    leaked: 'n/a (admin)',
+    result: adminQuery.status === 200 && adminQueryText.includes('Phuong Probe') ? 'PASS' : 'FAIL',
+  });
 } finally {
   server.close();
 }

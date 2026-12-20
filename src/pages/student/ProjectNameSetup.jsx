@@ -1,11 +1,19 @@
-import { useState } from 'react';
-import { FolderKanban, Send } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ChevronDown, FolderKanban, Send } from 'lucide-react';
 import { Button } from '../../ui/components/Button.jsx';
 import { Field, Input, Textarea } from '../../ui/components/Field.jsx';
 import { useToast } from '../../ui/components/Toast.jsx';
 import { submitProjectName } from '../../services/students.service.js';
-import { getErrorMessage } from '../../lib/firestore.js';
+import { formatDateTime, getErrorMessage } from '../../lib/firestore.js';
+import { readReceipts } from '../../lib/studentDeviceReceipts.js';
 
+function lastProposalAt(classCode, studentId) {
+  return readReceipts(classCode, studentId)
+    .filter((row) => row.kind === 'proposal')
+    .reduce((latest, row) => (row.at > latest ? row.at : latest), '');
+}
+
+/** Same form for every student: the portal must not know whether a proposal is missing, pending or approved. */
 export function ProjectNameSetup({ student, classCode }) {
   const toast = useToast();
   const [name, setName] = useState('');
@@ -13,7 +21,18 @@ export function ProjectNameSetup({ student, classCode }) {
   const [problem, setProblem] = useState('');
   const [features, setFeatures] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
+  const [sentAt, setSentAt] = useState(() => lastProposalAt(classCode, student.id));
+  const [open, setOpen] = useState(() => !lastProposalAt(classCode, student.id));
+
+  useEffect(() => {
+    const at = lastProposalAt(classCode, student.id);
+    setSentAt(at);
+    setOpen(!at);
+    setName('');
+    setTopic('');
+    setProblem('');
+    setFeatures('');
+  }, [classCode, student.id]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -27,8 +46,13 @@ export function ProjectNameSetup({ student, classCode }) {
         projectProblemSolution: problem,
         projectPlannedFeatures: features,
       });
-      toast.success('Đã gửi đề xuất dự án. Giáo viên sẽ duyệt sớm.');
-      setSubmitted(true);
+      toast.success('Đã gửi đề xuất tới giáo viên.');
+      setSentAt(lastProposalAt(classCode, student.id) || new Date().toISOString());
+      setOpen(false);
+      setName('');
+      setTopic('');
+      setProblem('');
+      setFeatures('');
     } catch (error) {
       toast.error(getErrorMessage(error));
     } finally {
@@ -36,21 +60,30 @@ export function ProjectNameSetup({ student, classCode }) {
     }
   };
 
-  if (submitted) return <ProjectNamePendingBanner />;
-
   return (
     <div className="mb-3">
-      <div className="card overflow-hidden border-brand-200 shadow-md dark:border-brand-500/30">
-        <div className="flex items-start gap-3 border-b border-brand-100 bg-gradient-to-r from-brand-50 to-white px-4 py-3 dark:border-brand-500/20 dark:from-brand-500/10 dark:to-slate-900">
+      <details
+        open={open}
+        onToggle={(e) => setOpen(e.currentTarget.open)}
+        className="card group overflow-hidden border-brand-200 shadow-md dark:border-brand-500/30"
+      >
+        <summary className="flex cursor-pointer list-none items-start gap-3 border-b border-brand-100 bg-gradient-to-r from-brand-50 to-white px-4 py-3 dark:border-brand-500/20 dark:from-brand-500/10 dark:to-slate-900">
           <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-600 text-white">
             <FolderKanban className="h-4 w-4" />
           </span>
-          <div className="min-w-0 flex-1">
-            <p className="font-semibold text-slate-800 dark:text-slate-100">Đề xuất sản phẩm cá nhân</p>
-          </div>
-        </div>
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold text-slate-800 dark:text-slate-100">Đề xuất sản phẩm cá nhân</span>
+            <span className="mt-0.5 block text-sm text-slate-500 dark:text-slate-400">
+              {sentAt ? `Máy này đã gửi đề xuất lúc ${formatDateTime(sentAt)}` : 'Gửi tên và ý tưởng dự án để giáo viên duyệt.'}
+            </span>
+          </span>
+          <ChevronDown className="mt-2 h-4 w-4 shrink-0 text-slate-500 transition group-open:rotate-180" aria-hidden="true" />
+        </summary>
 
         <form onSubmit={handleSubmit} className="space-y-3 p-4">
+          <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
+            Giáo viên duyệt đề xuất và báo kết quả trên lớp. Nếu đề xuất của em đã được duyệt, gửi lại sẽ không đổi tên đã duyệt. Muốn đổi, em báo giáo viên.
+          </p>
           <Field label="Tên dự án" required>
             <Input
               value={name}
@@ -96,15 +129,7 @@ export function ProjectNameSetup({ student, classCode }) {
             Gửi đề xuất dự án
           </Button>
         </form>
-      </div>
-    </div>
-  );
-}
-
-export function ProjectNamePendingBanner() {
-  return (
-    <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
-      <p className="font-medium">Đề xuất dự án đang chờ giáo viên duyệt</p>
+      </details>
     </div>
   );
 }

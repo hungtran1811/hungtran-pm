@@ -12,7 +12,7 @@ import { formatDateTime, getErrorMessage } from '../../lib/firestore.js';
 import { reportTextError } from '../../lib/progressReports.js';
 import { buildStudentLessonOptions, defaultLessonKey } from '../../lib/submissionLessons.js';
 import { lessonKeysEqual } from '../../lib/submissionFileName.js';
-import { isStudentProjectApproved } from '../../lib/studentPortalDto.js';
+import { studentUsesProjectWorkspace } from '../../lib/studentWorkspace.js';
 import { ProgressReportHistory } from './ProgressReportHistory.jsx';
 import { ProjectExtrasPanel } from './ProjectExtrasPanel.jsx';
 
@@ -159,7 +159,7 @@ export function ProgressReportView({
   };
 
   const pct = Number(form.progressPercent) || 0;
-  const canReport = isStudentProjectApproved(student);
+  const canReport = studentUsesProjectWorkspace(classDoc, program);
   const lastSentAt = latestReceiptAt(recentReports);
   const lastSentLabel = lastSentAt ? `Máy này đã gửi lúc ${formatDateTime(lastSentAt)}` : 'Chưa gửi từ máy này';
   const formShellClass = embedded
@@ -345,7 +345,7 @@ export function ProgressReportView({
     <div className={embedded ? 'rounded-xl border border-amber-200 bg-amber-50/60 p-4 text-sm dark:border-amber-500/30 dark:bg-amber-500/10' : 'card p-5 text-sm'}>
       <p className="font-medium text-slate-800 dark:text-slate-100">Chưa thể báo cáo tiến độ</p>
       <p className="mt-2 text-slate-600 dark:text-slate-300">
-        Đề xuất dự án cần được giáo viên duyệt trước. Sau khi được duyệt, bạn có thể gửi báo cáo tiến độ sản phẩm.
+        Lớp chưa vào giai đoạn sản phẩm cuối khóa. Khi giáo viên mở, em gửi báo cáo tại đây.
       </p>
       {onOpenGuide ? (
         <button
@@ -353,11 +353,9 @@ export function ProgressReportView({
           onClick={() => onOpenGuide()}
           className="mt-3 text-sm font-medium text-brand-600 hover:underline dark:text-brand-300"
         >
-          Trong lúc chờ, đọc Hướng dẫn nộp sản phẩm →
+          Đọc Hướng dẫn nộp sản phẩm →
         </button>
-      ) : (
-        <p className="mt-3 text-sm text-slate-500">Đợi giáo viên duyệt tên rồi hãy gửi báo cáo.</p>
-      )}
+      ) : null}
     </div>
   ) : (
     <>

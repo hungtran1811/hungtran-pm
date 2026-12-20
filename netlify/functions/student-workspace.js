@@ -31,7 +31,7 @@ export async function handler(event) {
     if (!student?.active || !studentBelongsToClass(student, loaded.classCode, loaded.id)) {
       return json(403, { error: 'Không tìm thấy học sinh trong lớp.' });
     }
-    return json(200, { student: toPublicWorkspaceDto(student, loaded.data) });
+    return json(200, { student: toPublicWorkspaceDto(student) });
   } catch (error) {
     logFunctionError('student-workspace', 'STUDENT_WORKSPACE_FAILED', error);
     return json(500, { error: 'Không tải được thông tin học tập.' });

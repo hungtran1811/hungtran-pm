@@ -38,14 +38,13 @@ afterEach(async () => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-const classDoc = { classCode: 'PXL', curriculumCurrentSession: 13, finalMode: 'project' };
+const classDoc = { classCode: 'PXL', curriculumCurrentSession: 13, curriculumPhase: 'final', finalMode: 'project' };
 const program = {
   lessons: [{ sessionNumber: 13, title: 'Demo' }],
 };
 const student = {
   id: 's1',
   fullName: 'An',
-  projectStep: 'approved',
   projectName: 'Nộp bài lớp',
   projectNameStatus: 'approved',
   currentStage: 'Xây dựng sản phẩm',
@@ -109,10 +108,41 @@ describe('ProgressReportView original pickers', () => {
     expect(stageTrigger.className).toContain('bg-warn-bg');
   });
 
-  it('blocks reports while the proposal is pending without naming the project', async () => {
-    await renderForm({ projectStep: 'pending', projectNameStatus: 'pending', projectNameSubmission: 'Tên bí mật' });
+  it('renders the same form whatever the proposal state, without naming the project', async () => {
+    const variants = [
+      {},
+      { projectNameStatus: 'pending', projectNameSubmission: 'Tên bí mật', projectName: '' },
+      { projectNameStatus: 'rejected', projectNameReviewNote: 'Lý do riêng', projectName: '' },
+      { projectNameStatus: '', projectName: '' },
+    ];
+    const snapshots = [];
+    for (const extra of variants) {
+      await renderForm(extra);
+      expect(container.querySelector('form')).not.toBeNull();
+      snapshots.push(container.textContent);
+    }
+    expect(new Set(snapshots).size).toBe(1);
+    for (const word of ['Tên bí mật', 'Lý do riêng', 'chờ duyệt', 'được duyệt', 'Chưa thể báo cáo']) {
+      expect(snapshots[0]).not.toContain(word);
+    }
+  });
+
+  it('closes the report form only by class phase', async () => {
+    await act(async () => {
+      root.render(
+        createElement(
+          ToastProvider,
+          null,
+          createElement(ProgressReportView, {
+            classDoc: { ...classDoc, curriculumPhase: 'learning' },
+            program,
+            student,
+          }),
+        ),
+      );
+    });
     expect(container.textContent).toContain('Chưa thể báo cáo tiến độ');
-    expect(container.textContent).not.toContain('Tên bí mật');
+    expect(container.textContent).toContain('giai đoạn sản phẩm cuối khóa');
     expect(container.querySelector('form')).toBeNull();
   });
 });

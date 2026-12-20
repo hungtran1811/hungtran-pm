@@ -35,9 +35,6 @@ export function buildProgressReportWrite({ student, classData, form, existing })
   if (classData.curriculumPhase !== 'final' || classData.finalMode === 'exam') {
     return { ok: false, status: 403, error: 'Lớp này chưa mở báo cáo tiến độ.' };
   }
-  if (student.projectNameStatus !== 'approved') {
-    return { ok: false, status: 403, error: 'Tên dự án chưa được duyệt.' };
-  }
   const lessonKey = normalizeLessonKey(form.lessonKey);
   if (!isValidLessonKey(lessonKey)) {
     return { ok: false, status: 400, error: 'Buổi học không hợp lệ.' };
@@ -111,9 +108,11 @@ export function buildProposalWrite(student, classData, form) {
   if (problem.length < 10 || problem.length > 800 || features.length < 10 || features.length > 800) {
     return { ok: false, status: 400, error: 'Phần mô tả cần từ 10 đến 800 ký tự.' };
   }
+  // Approved and legacy names are kept. Callers get the same response either way so the
+  // portal cannot learn whether a proposal is missing, pending or approved.
   const status = student.projectNameStatus || '';
-  if (status === 'pending' || status === 'approved' || (!status && meaningfulProjectName(student.projectName))) {
-    return { ok: false, status: 403, error: 'Không thể gửi đề xuất lúc này.' };
+  if (status === 'approved' || (!status && meaningfulProjectName(student.projectName))) {
+    return { ok: true, patch: null };
   }
   return {
     ok: true,

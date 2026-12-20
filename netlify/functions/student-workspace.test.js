@@ -80,6 +80,29 @@ describe('student-workspace authorization and response allowlist', () => {
     for (const secret of SECRETS) expect(res.body).not.toContain(secret);
   });
 
+  it('returns no project step or capability flag, identical for every proposal state', async () => {
+    const states = {
+      ap: { projectNameStatus: 'approved', projectName: 'X1' },
+      pe: { projectNameStatus: 'pending', projectNameSubmission: 'X2' },
+      re: { projectNameStatus: 'rejected', projectNameReviewNote: 'X3' },
+      le: { projectName: 'Legacy app' },
+      no: {},
+    };
+    const shapes = new Set();
+    for (const [id, state] of Object.entries(states)) {
+      store.students[id] = { fullName: 'Same Name', classId: 'WEB1', active: true, ...state };
+      const res = await call({ classCode: 'WEB1', studentId: id });
+      expect(res.statusCode).toBe(200);
+      for (const word of ['projectStep', 'canSubmit', 'approved', 'pending', 'rejected', 'propose', 'X1', 'X2', 'X3', 'Legacy']) {
+        expect(res.body).not.toContain(word);
+      }
+      const { student } = JSON.parse(res.body);
+      expect(student).toEqual({ id, fullName: 'Same Name' });
+      shapes.add(JSON.stringify({ ...student, id: '' }));
+    }
+    expect(shapes.size).toBe(1);
+  });
+
   it('denies a studentId from another class (IDOR)', async () => {
     const res = await call({ classCode: 'WEB1', studentId: 'b' });
     expect(res.statusCode).toBe(403);

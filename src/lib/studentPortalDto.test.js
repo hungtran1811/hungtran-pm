@@ -3,7 +3,6 @@ import {
   WORKSPACE_KEYS,
   applyLinkPatch,
   pickWorkspaceDto,
-  projectStepOf,
   publicClassDtoKeys,
   publicCourseHistoryKeys,
   toPublicClassDto,
@@ -62,28 +61,25 @@ describe('student portal DTOs', () => {
       pastCourses: [{ programId: 'old' }],
       latestReportId: 'report-secret',
       lastReportedAt: '2026-01-01T00:00:00.000Z',
-    }, { status: 'active', hidden: false, finalMode: 'project', curriculumPhase: 'final' });
-    expect(Object.keys(dto).sort()).toEqual([...WORKSPACE_KEYS].sort());
+    });
+    expect(WORKSPACE_KEYS).toEqual(['id', 'fullName']);
+    expect(dto).toEqual({ id: 's1', fullName: 'An' });
     const text = JSON.stringify(dto);
-    for (const secret of ['SiteBiMat', 'ChuDeRieng', '47', 'GiaiDoanRieng', 'Cần hỗ trợ', 'github.com', 'riêng', 'report-secret', '2026-01-01']) {
+    for (const secret of ['SiteBiMat', 'ChuDeRieng', '47', 'GiaiDoanRieng', 'Cần hỗ trợ', 'github.com', 'riêng', 'report-secret', '2026-01-01', 'approved', 'projectStep', 'canSubmit']) {
       expect(text).not.toContain(secret);
     }
-    expect(dto).toEqual({
-      id: 's1',
-      fullName: 'An',
-      projectStep: 'approved',
-      canSubmitProposal: false,
-      canSubmitReport: true,
-      canSubmitFiles: true,
-    });
   });
 
-  it('maps review states to a coarse step and hides rejection', () => {
-    expect(projectStepOf({ projectNameStatus: 'approved' })).toBe('approved');
-    expect(projectStepOf({ projectNameStatus: 'pending' })).toBe('pending');
-    expect(projectStepOf({ projectNameStatus: 'rejected', projectNameReviewNote: 'x' })).toBe('propose');
-    expect(projectStepOf({ projectName: 'Legacy app' })).toBe('pending');
-    expect(projectStepOf({})).toBe('propose');
+  it('returns the same workspace whatever the proposal state', () => {
+    const states = [
+      { projectNameStatus: 'approved', projectName: 'A' },
+      { projectNameStatus: 'pending', projectNameSubmission: 'B' },
+      { projectNameStatus: 'rejected', projectNameReviewNote: 'C' },
+      { projectName: 'Legacy app' },
+      {},
+    ];
+    const outputs = states.map((state) => JSON.stringify(toPublicWorkspaceDto({ id: 's1', fullName: 'An', ...state })));
+    expect(new Set(outputs).size).toBe(1);
   });
 
   it('keeps only allowlisted workspace keys on the client', () => {
@@ -91,11 +87,13 @@ describe('student portal DTOs', () => {
       id: 's1',
       fullName: 'An',
       projectStep: 'pending',
+      canSubmitProposal: true,
+      canSubmitReport: false,
       canSubmitFiles: true,
       projectName: 'leak',
       currentProgressPercent: 90,
       latestReportId: 'r1',
-    })).toEqual({ id: 's1', fullName: 'An', projectStep: 'pending', canSubmitFiles: true });
+    })).toEqual({ id: 's1', fullName: 'An' });
     expect(pickWorkspaceDto(null)).toEqual({});
   });
 

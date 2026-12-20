@@ -1,5 +1,3 @@
-import { classUsesProjectNames, meaningfulProjectName } from './classFinalMode.js';
-
 const CLASS_HISTORY_FIELDS = [
   'programId',
   'programName',
@@ -75,76 +73,18 @@ export function toPublicRosterStudent(id, fullName) {
   return { id, fullName: String(fullName || '').trim() };
 }
 
-export const PROJECT_STEPS = Object.freeze({
-  propose: 'propose',
-  pending: 'pending',
-  approved: 'approved',
-});
-
-/** Rejected collapses into propose so the student never learns review outcomes or notes. */
-export function projectStepOf(student = {}) {
-  const status = student.projectNameStatus || '';
-  if (status === 'approved') return PROJECT_STEPS.approved;
-  if (status === 'pending') return PROJECT_STEPS.pending;
-  if (!status && meaningfulProjectName(student.projectName)) return PROJECT_STEPS.pending;
-  return PROJECT_STEPS.propose;
-}
-
-export function isStudentProjectApproved(student) {
-  return student?.projectStep === PROJECT_STEPS.approved;
-}
-
-export function isStudentProjectPending(student) {
-  return student?.projectStep === PROJECT_STEPS.pending;
-}
-
-export function studentNeedsProposal(student, classDoc, program) {
-  return classUsesProjectNames(classDoc, program) && student?.projectStep === PROJECT_STEPS.propose;
-}
-
-export function studentProjectStepLabel(student) {
-  if (isStudentProjectApproved(student)) return 'Đang làm sản phẩm';
-  if (isStudentProjectPending(student)) return 'Đề xuất đang chờ duyệt';
-  if (student?.projectStep === PROJECT_STEPS.propose) return 'Cần gửi đề xuất dự án';
-  return '—';
-}
-
-export function studentProjectStepShort(student) {
-  if (isStudentProjectApproved(student)) return 'Đã duyệt';
-  if (isStudentProjectPending(student)) return 'Chờ duyệt';
-  if (student?.projectStep === PROJECT_STEPS.propose) return 'Chưa gửi';
-  return '—';
-}
-
-export function workspaceCapabilities(student = {}, classData = {}) {
-  const step = projectStepOf(student);
-  const projectClass = classData.finalMode !== 'exam';
-  const open = classData.status === 'active' && classData.hidden !== true;
-  return {
-    canSubmitProposal: open && projectClass && step === PROJECT_STEPS.propose,
-    canSubmitReport: open && projectClass && classData.curriculumPhase === 'final' && step === PROJECT_STEPS.approved,
-    canSubmitFiles: open,
-  };
-}
-
-/** Admin-only data (project, progress, reports, links, files, notes) must never be added here. */
-export function toPublicWorkspaceDto(student = {}, classData = {}) {
+/**
+ * Only roster identity. Project name/status/approval, progress, reports, links, files, notes
+ * and any per-student flag derived from them are Admin-only and must never be added here.
+ */
+export function toPublicWorkspaceDto(student = {}) {
   return {
     id: student.id,
     fullName: student.fullName || '',
-    projectStep: projectStepOf(student),
-    ...workspaceCapabilities(student, classData),
   };
 }
 
-export const WORKSPACE_KEYS = [
-  'id',
-  'fullName',
-  'projectStep',
-  'canSubmitProposal',
-  'canSubmitReport',
-  'canSubmitFiles',
-];
+export const WORKSPACE_KEYS = ['id', 'fullName'];
 
 export function pickWorkspaceDto(payload = {}) {
   const source = payload && typeof payload === 'object' ? payload : {};

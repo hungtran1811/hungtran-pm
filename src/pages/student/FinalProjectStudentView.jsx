@@ -5,10 +5,8 @@ import { ProgressReportHistory } from './ProgressReportHistory.jsx';
 import { GUIDE_SECTIONS, ProjectSubmissionGuide } from './ProjectSubmissionGuide.jsx';
 import { DriveSubmitPage } from './DriveSubmitPage.jsx';
 import { ProjectProductLinks } from './ProjectProductLinks.jsx';
-import { Badge } from '../../ui/components/Badge.jsx';
 import { Field, Select } from '../../ui/components/Field.jsx';
 import { FEATURE_DRIVE_SUBMISSION_ENABLED } from '../../config/features.js';
-import { isStudentProjectApproved } from '../../lib/studentPortalDto.js';
 import { buildStudentLessonOptions, defaultLessonKey } from '../../lib/submissionLessons.js';
 
 const EMPTY_LINKS = { githubUrl: '', canvaUrl: '', slidesUrl: '', otherUrl: '' };
@@ -37,8 +35,6 @@ export function FinalProjectStudentView({ classDoc, program, student }) {
     });
   }, [lessonOptions, classDoc, program]);
 
-  const nameApproved = isStudentProjectApproved(student);
-
   const openGuide = (section = GUIDE_SECTIONS.overview) => {
     setGuideSection(section);
     setActiveTab('guide');
@@ -54,13 +50,9 @@ export function FinalProjectStudentView({ classDoc, program, student }) {
         <p className="text-xs font-semibold uppercase tracking-wider text-brand-600 dark:text-brand-400">
           Dự án của em
         </p>
-        <div className="mt-2">
-          {nameApproved ? (
-            <Badge tone="green">Đề xuất đã được duyệt</Badge>
-          ) : (
-            <Badge tone="amber">Chưa có tên dự án được duyệt</Badge>
-          )}
-        </div>
+        <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+          Mỗi buổi em gửi báo cáo tiến độ và nộp sản phẩm. Kết quả duyệt và nhận xét giáo viên báo trên lớp.
+        </p>
       </div>
 
       <article className="card overflow-hidden">
