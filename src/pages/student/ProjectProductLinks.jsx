@@ -19,6 +19,7 @@ export function ProjectProductLinks({
   const toast = useToast();
   const [saving, setSaving] = useState(false);
   const [added, setAdded] = useState({});
+  const [savedLinks, setSavedLinks] = useState({});
 
   const update = (key, value) => onChange?.(key, value);
   const showExtra = (key) => added[key] || Boolean(String(links[key] || '').trim());
@@ -31,8 +32,12 @@ export function ProjectProductLinks({
     }
     setSaving(true);
     try {
-      await submitProjectLinks(student.id, validated);
+      await submitProjectLinks(student.id, validated, {
+        classCode: student.classCode,
+        studentName: student.fullName,
+      });
       toast.success('Đã lưu liên kết sản phẩm.');
+      setSavedLinks({ ...links });
     } catch (error) {
       toast.error(getErrorMessage(error));
     } finally {
@@ -40,11 +45,9 @@ export function ProjectProductLinks({
     }
   };
 
-  const dirty =
-    (links.githubUrl || '').trim() !== (student.projectGithubUrl || '').trim() ||
-    (links.canvaUrl || '').trim() !== (student.projectCanvaUrl || '').trim() ||
-    (links.slidesUrl || '').trim() !== (student.projectSlidesUrl || '').trim() ||
-    (links.otherUrl || '').trim() !== (student.projectOtherUrl || '').trim();
+  const dirty = ['githubUrl', 'canvaUrl', 'slidesUrl', 'otherUrl'].some(
+    (key) => String(links[key] || '').trim() !== String(savedLinks[key] || '').trim(),
+  );
 
   return (
     <div className={compact ? 'space-y-3' : 'card space-y-4 p-5'}>

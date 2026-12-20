@@ -265,7 +265,7 @@ export function LessonsView({
     if (!lesson || readOnly) return;
     markRead(lesson.id);
     saveLastLessonId(classDoc.classCode, student.id, lesson.id);
-    recordLessonOpened(student.id, classDoc.classCode, lesson.id, lesson.sessionNumber).catch(
+    recordLessonOpened(student.id, classDoc.classCode, lesson.id, lesson.sessionNumber, student.fullName).catch(
       () => {},
     );
   };

@@ -1,26 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2 } from 'lucide-react';
 import { Button } from '../../ui/components/Button.jsx';
 import { Badge } from '../../ui/components/Badge.jsx';
 import { Field, Textarea, Select } from '../../ui/components/Field.jsx';
 import { ToneSelect } from '../../ui/components/ToneSelect.jsx';
 import { useToast } from '../../ui/components/Toast.jsx';
 import { STAGES, STAGE_TONES, STATUSES, STATUS_TONES } from '../../constants/index.js';
-import { listReportsByStudent, submitProgressReport } from '../../services/reports.service.js';
-import { formatDateTime, getErrorMessage } from '../../lib/firestore.js';
-import { reportTextError, resolveDifficulties } from '../../lib/progressReports.js';
+import { submitProgressReport } from '../../services/reports.service.js';
+import { getErrorMessage } from '../../lib/firestore.js';
+import { reportTextError } from '../../lib/progressReports.js';
 import { buildStudentLessonOptions, defaultLessonKey } from '../../lib/submissionLessons.js';
-import { lessonKeysEqual } from '../../lib/submissionFileName.js';
-import { isProjectNameApproved, projectNameAwaitingReview } from '../../lib/classFinalMode.js';
+import { studentUsesProjectWorkspace } from '../../lib/studentWorkspace.js';
+import { STUDENT_REQUEST_RECEIVED } from '../../lib/studentPortalDto.js';
 import { ProgressReportHistory } from './ProgressReportHistory.jsx';
-import { ProjectLinksReadonly } from './ProjectProductLinks.jsx';
 import { ProjectExtrasPanel } from './ProjectExtrasPanel.jsx';
+
+const EMPTY_LINKS = { githubUrl: '', canvaUrl: '', slidesUrl: '', otherUrl: '' };
 
 export function ProgressReportView({
   classDoc,
   program,
   student,
-  onUpdateStudent,
   onOpenGuide,
   stagePrefill = null,
   onStagePrefillConsumed,
@@ -39,49 +38,30 @@ export function ProgressReportView({
   const lessonOptions = useMemo(() => buildStudentLessonOptions(classDoc, program), [classDoc, program]);
   const [form, setForm] = useState({
     lessonKey: lessonKeyProp || defaultLessonKey(classDoc, program),
-    stage: student.currentStage || STAGES[0],
-    status: student.currentStatus || STATUSES[0],
-    progressPercent: student.currentProgressPercent || 0,
+    stage: STAGES[0],
+    status: STATUSES[0],
+    progressPercent: 0,
     doneToday: '',
     nextGoal: '',
     difficulties: '',
   });
-  const [recentReports, setRecentReports] = useState([]);
-  const [internalLinks, setInternalLinks] = useState({
-    githubUrl: student.projectGithubUrl || '',
-    canvaUrl: student.projectCanvaUrl || '',
-    slidesUrl: student.projectSlidesUrl || '',
-    otherUrl: student.projectOtherUrl || '',
-  });
+  const [internalLinks, setInternalLinks] = useState(EMPTY_LINKS);
   const links = linksProp ?? internalLinks;
   const [submitting, setSubmitting] = useState(false);
-  const [justSubmitted, setJustSubmitted] = useState(false);
+  const [received, setReceived] = useState(false);
   const submittingRef = useRef(false);
+  // Reused until the form changes, so sending the same text again does not store a second report.
+  const operationIdRef = useRef('');
 
   useEffect(() => {
     if (linksProp) return;
-    setInternalLinks({
-      githubUrl: student.projectGithubUrl || '',
-      canvaUrl: student.projectCanvaUrl || '',
-      slidesUrl: student.projectSlidesUrl || '',
-      otherUrl: student.projectOtherUrl || '',
-    });
-  }, [linksProp, student.id, student.projectGithubUrl, student.projectCanvaUrl, student.projectSlidesUrl, student.projectOtherUrl]);
+    setInternalLinks(EMPTY_LINKS);
+  }, [linksProp, student.id]);
 
   useEffect(() => {
-    if (!student.id) return undefined;
-    let cancelled = false;
-    listReportsByStudent(student.id, 20)
-      .then((rows) => {
-        if (!cancelled) setRecentReports(rows.filter((row) => row?.lessonKey));
-      })
-      .catch(() => {
-        if (!cancelled) setRecentReports([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [student.id, student.latestReportId]);
+    setReceived(false);
+    operationIdRef.current = '';
+  }, [classDoc?.classCode, student.id]);
 
   useEffect(() => {
     setForm((prev) => {
@@ -100,6 +80,10 @@ export function ProgressReportView({
     if (!lessonKeyProp) return;
     setForm((prev) => (prev.lessonKey === lessonKeyProp ? prev : { ...prev, lessonKey: lessonKeyProp }));
   }, [lessonKeyProp]);
+
+  useEffect(() => {
+    operationIdRef.current = '';
+  }, [form, links]);
 
   const update = (key, value) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -143,37 +127,25 @@ export function ProgressReportView({
     }
     submittingRef.current = true;
     setSubmitting(true);
+    if (!operationIdRef.current) {
+      operationIdRef.current = globalThis.crypto?.randomUUID?.() || `op${Date.now()}`;
+    }
     try {
       await submitProgressReport({
         student,
         classDoc,
         form: {
           ...form,
+          operationId: operationIdRef.current,
           projectGithubUrl: links.githubUrl,
           projectCanvaUrl: links.canvaUrl,
           projectSlidesUrl: links.slidesUrl,
           projectOtherUrl: links.otherUrl,
         },
       });
-      toast.success('Đã gửi báo cáo.');
-      setJustSubmitted(true);
-      setRecentReports((prev) => [
-        { lessonKey: form.lessonKey, submittedAt: new Date() },
-        ...prev.filter((row) => row.lessonKey !== form.lessonKey),
-      ]);
-      onUpdateStudent?.({
-        ...student,
-        currentStage: form.stage,
-        currentStatus: form.status,
-        currentProgressPercent: Number(form.progressPercent),
-        currentDifficulties: resolveDifficulties(form.status, form.difficulties),
-        projectGithubUrl: links.githubUrl.trim(),
-        projectCanvaUrl: links.canvaUrl.trim(),
-        projectSlidesUrl: (links.slidesUrl || '').trim(),
-        projectOtherUrl: (links.otherUrl || '').trim(),
-        lastReportedAt: new Date(),
-      });
-      setForm((prev) => ({ ...prev, doneToday: '', nextGoal: '', difficulties: '' }));
+      // The text stays in the form: the answer does not say whether the report was stored.
+      toast.info(STUDENT_REQUEST_RECEIVED);
+      setReceived(true);
     } catch (error) {
       toast.error(getErrorMessage(error));
     } finally {
@@ -183,7 +155,7 @@ export function ProgressReportView({
   };
 
   const pct = Number(form.progressPercent) || 0;
-  const canReport = isProjectNameApproved(student);
+  const canReport = studentUsesProjectWorkspace(classDoc, program);
   const formShellClass = embedded
     ? 'space-y-4'
     : 'card space-y-4 p-5';
@@ -195,13 +167,7 @@ export function ProgressReportView({
         <div className="min-w-0">
           {slimChrome ? (
             <div>
-              {justSubmitted ? (
-                <p className="inline-flex items-center gap-1 text-sm font-medium text-green-600 dark:text-green-400">
-                  <CheckCircle2 className="h-4 w-4 student-success-pop" />
-                  Đã gửi
-                </p>
-              ) : null}
-              <div className={`flex flex-wrap items-center gap-1.5 text-sm text-slate-500 ${justSubmitted ? 'mt-1' : ''}`}>
+              <div className="flex flex-wrap items-center gap-1.5 text-sm text-slate-500">
                 {form.stage ? (
                   <Badge tone={STAGE_TONES[form.stage] || 'slate'}>{form.stage}</Badge>
                 ) : (
@@ -210,19 +176,12 @@ export function ProgressReportView({
                 {form.status ? (
                   <Badge tone={STATUS_TONES[form.status] || 'slate'}>{form.status}</Badge>
                 ) : null}
-                <span>{student.lastReportedAt ? formatDateTime(student.lastReportedAt) : 'Chưa báo cáo'}</span>
               </div>
             </div>
           ) : (
             <>
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">Báo cáo tiến độ</h3>
-                {justSubmitted && (
-                  <span className="inline-flex items-center gap-1 text-sm font-medium text-green-600 dark:text-green-400">
-                    <CheckCircle2 className="h-4 w-4 student-success-pop" />
-                    Đã gửi
-                  </span>
-                )}
               </div>
               <div className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-slate-500">
                 <span>{selectedLesson?.label || form.lessonKey}</span>
@@ -234,21 +193,15 @@ export function ProgressReportView({
                 {form.status ? (
                   <Badge tone={STATUS_TONES[form.status] || 'slate'}>{form.status}</Badge>
                 ) : null}
-                <span>{student.lastReportedAt ? formatDateTime(student.lastReportedAt) : 'Chưa báo cáo'}</span>
               </div>
             </>
           )}
         </div>
       </div>
 
-      {hideExtras ? null : (
-        <ProjectLinksReadonly
-          githubUrl={student.projectGithubUrl}
-          canvaUrl={student.projectCanvaUrl}
-          slidesUrl={student.projectSlidesUrl}
-          otherUrl={student.projectOtherUrl}
-        />
-      )}
+      <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
+        Báo cáo chỉ được ghi nhận khi tên dự án của em đã được giáo viên duyệt. Chưa chắc thì em hỏi giáo viên.
+      </p>
 
       {hideLessonSelect ? (
         lessonOptions.length ? null : (
@@ -262,7 +215,6 @@ export function ProgressReportView({
             {lessonOptions.map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}
-                {recentReports.some((row) => lessonKeysEqual(row.lessonKey, option.value)) ? ' · đã gửi' : ''}
               </option>
             ))}
           </Select>
@@ -359,7 +311,12 @@ export function ProgressReportView({
         >
           Gửi báo cáo
         </Button>
-        {justSubmitted && onContinueAfterSubmit ? (
+        {received ? (
+          <p role="status" className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+            {STUDENT_REQUEST_RECEIVED}
+          </p>
+        ) : null}
+        {received && onContinueAfterSubmit ? (
           <button
             type="button"
             onClick={onContinueAfterSubmit}
@@ -376,8 +333,7 @@ export function ProgressReportView({
     <div className={embedded ? 'rounded-xl border border-amber-200 bg-amber-50/60 p-4 text-sm dark:border-amber-500/30 dark:bg-amber-500/10' : 'card p-5 text-sm'}>
       <p className="font-medium text-slate-800 dark:text-slate-100">Chưa thể báo cáo tiến độ</p>
       <p className="mt-2 text-slate-600 dark:text-slate-300">
-        Tên dự án <em>{projectNameAwaitingReview(student)}</em> đang chờ giáo viên duyệt. Sau khi được duyệt, bạn
-        có thể gửi báo cáo tiến độ sản phẩm.
+        Lớp chưa vào giai đoạn sản phẩm cuối khóa. Khi giáo viên mở, em gửi báo cáo tại đây.
       </p>
       {onOpenGuide ? (
         <button
@@ -385,11 +341,9 @@ export function ProgressReportView({
           onClick={() => onOpenGuide()}
           className="mt-3 text-sm font-medium text-brand-600 hover:underline dark:text-brand-300"
         >
-          Trong lúc chờ, đọc Hướng dẫn nộp sản phẩm →
+          Đọc Hướng dẫn nộp sản phẩm →
         </button>
-      ) : (
-        <p className="mt-3 text-sm text-slate-500">Đợi giáo viên duyệt tên rồi hãy gửi báo cáo.</p>
-      )}
+      ) : null}
     </div>
   ) : (
     <>
@@ -412,15 +366,15 @@ export function ProgressReportView({
       {reportContent}
       {hideHistory ? null : !embedded ? (
         <ProgressReportHistory
+          classCode={classDoc?.classCode}
           studentId={student.id}
-          latestReportId={student.latestReportId}
           since={classDoc?.currentCourseStartedAt}
         />
       ) : (
         <div className="border-t border-slate-200 pt-4 dark:border-slate-700">
           <ProgressReportHistory
+            classCode={classDoc?.classCode}
             studentId={student.id}
-            latestReportId={student.latestReportId}
             since={classDoc?.currentCourseStartedAt}
             embedded
           />
