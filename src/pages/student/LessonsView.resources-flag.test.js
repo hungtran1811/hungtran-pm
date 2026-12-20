@@ -8,7 +8,6 @@ vi.mock('../../config/features.js', async (importOriginal) => {
   return {
     ...actual,
     FEATURE_LESSON_RESOURCES_ENABLED: false,
-    FEATURE_KNOWLEDGE_FEEDBACK_ENABLED: false,
   };
 });
 
@@ -18,11 +17,6 @@ vi.mock('../../services/students.service.js', () => ({
 
 vi.mock('../../services/curriculum.service.js', () => ({
   getProgramLesson: vi.fn(async () => null),
-}));
-
-vi.mock('../../services/knowledgeReports.service.js', () => ({
-  subscribeFeedbackReceipt: vi.fn(() => () => {}),
-  submitKnowledgeReport: vi.fn(async () => {}),
 }));
 
 import { LessonsView } from './LessonsView.jsx';

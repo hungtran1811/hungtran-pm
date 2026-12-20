@@ -23,9 +23,6 @@ import {
   FEATURE_PROGRESS_REPORTS_ENABLED,
 } from './config/features.js';
 
-const ShowdownPresentationPage = lazy(() =>
-  import('./pages/ShowdownPresentationPage.jsx').then((m) => ({ default: m.ShowdownPresentationPage })),
-);
 const SpyPresentationPage = lazy(() =>
   import('./pages/SpyPresentationPage.jsx').then((m) => ({ default: m.SpyPresentationPage })),
 );
@@ -123,17 +120,6 @@ export default function App() {
         <Route path="history/:courseIndex" element={<StudentCourseHistoryRoute />} />
         <Route path="submit" element={<StudentSubmitRoute />} />
       </Route>
-
-      <Route
-        path="/present/:sessionId"
-        element={
-          <ErrorBoundary title="Màn trình chiếu gặp sự cố" homeTo="/" variant="student">
-            <Suspense fallback={<FullPageLoader label="Đang tải màn trình chiếu..." />}>
-              <ShowdownPresentationPage />
-            </Suspense>
-          </ErrorBoundary>
-        }
-      />
 
       <Route
         path="/present/spy/:sessionId"

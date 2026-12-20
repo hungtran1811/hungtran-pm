@@ -1,13 +1,12 @@
 import { Link, useLocation } from 'react-router-dom';
 import { studentNavIsActive } from '../../lib/studentWorkspace.js';
-import { BookOpen, FolderKanban, Gamepad2, House, MessageSquare } from 'lucide-react';
+import { BookOpen, FolderKanban, Gamepad2, House } from 'lucide-react';
 
 const ICONS = {
   home: House,
   overview: House,
   lessons: BookOpen,
   learn: BookOpen,
-  feedback: MessageSquare,
   report: FolderKanban,
   project: FolderKanban,
   submit: FolderKanban,

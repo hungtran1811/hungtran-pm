@@ -1,6 +1,9 @@
 /**
  * Backfill studentFeedbackIndex from knowledgeReports (one doc per class+student).
  *
+ * Archived: Knowledge Feedback was removed in V0.3 and nothing reads this index.
+ * Do not run against production; kept only as a record of the old data shape.
+ *
  * Usage:
  *   node scripts/migrate-student-feedback-index.js --dry-run
  *   node scripts/migrate-student-feedback-index.js

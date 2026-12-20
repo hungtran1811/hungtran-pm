@@ -11,7 +11,6 @@ import {
   ArrowRight,
   BookOpen,
   FolderOpen,
-  CheckCircle2,
   Maximize2,
   Minimize2,
   PanelLeftClose,
@@ -23,22 +22,14 @@ import {
 import { Button } from '../../ui/components/Button.jsx';
 import { Badge } from '../../ui/components/Badge.jsx';
 import { EmptyState } from '../../ui/components/EmptyState.jsx';
-import { Field, Textarea, Select } from '../../ui/components/Field.jsx';
 import { LessonContent } from '../../ui/components/LessonContent.jsx';
 import { ImageLightbox, useImageLightbox } from '../../ui/components/ImageLightbox.jsx';
 import { Spinner } from '../../ui/components/Spinner.jsx';
-import { useToast } from '../../ui/components/Toast.jsx';
-import { UNDERSTANDING_LEVELS } from '../../constants/index.js';
 import { unlockedLessonSessionCap } from '../../lib/sessionScope.js';
 import { lockedSessionNumbers } from '../../lib/submissionLessons.js';
 import { getProgramLesson } from '../../services/curriculum.service.js';
-import {
-  subscribeFeedbackReceipt,
-  submitKnowledgeReport,
-} from '../../services/knowledgeReports.service.js';
 import { recordLessonOpened } from '../../services/students.service.js';
-import { getErrorMessage } from '../../lib/firestore.js';
-import { FEATURE_KNOWLEDGE_FEEDBACK_ENABLED, FEATURE_LESSON_RESOURCES_ENABLED } from '../../config/features.js';
+import { FEATURE_LESSON_RESOURCES_ENABLED } from '../../config/features.js';
 import { LessonResourcesCard } from '../../ui/components/LessonResourcesCard.jsx';
 
 function readStorageKey(classCode, studentId) {
@@ -183,15 +174,12 @@ export function LessonsView({
   classDoc,
   program,
   student,
-  submittedLessonIds = [],
-  isFinalPhase = false,
   embedded = false,
   autoOpenResume = !embedded,
   hideLessonList = false,
   showBack = true,
   backLabel = 'Danh sách',
   onExitReader,
-  onFeedbackSubmitted,
   onActiveSessionChange,
   readOnly = false,
   maxSession = 0,
@@ -214,14 +202,6 @@ export function LessonsView({
     () => lockedSessionNumbers(classDoc, program),
     [classDoc, program],
   );
-
-  const submittedMap = useMemo(() => {
-    const map = {};
-    submittedLessonIds.forEach((lessonId) => {
-      map[lessonId] = true;
-    });
-    return map;
-  }, [submittedLessonIds]);
 
   useLayoutEffect(() => {
     const session =
@@ -307,14 +287,10 @@ export function LessonsView({
         lockedSessions={lockedSessions}
         activeIndex={activeIndex}
         lesson={lessons[activeIndex]}
-        classDoc={classDoc}
-        student={student}
         programId={program?.id}
         contentRevision={program?.updatedAt?.getTime?.() ?? 0}
         onSelectLesson={openLesson}
         onBack={closeLesson}
-        onSubmitted={(lessonId) => onFeedbackSubmitted?.(lessonId)}
-        isFinalPhase={isFinalPhase}
         readOnly={readOnly}
         showBack={showBack}
         backLabel={backLabel}
@@ -362,7 +338,6 @@ export function LessonsView({
           {pastLessons.map((lesson) => {
             const index = lessons.findIndex((item) => item.id === lesson.id);
             const isRead = readIds.has(lesson.id);
-            const isSubmitted = submittedMap[lesson.id];
             return (
               <li key={lesson.id}>
                 <button
@@ -380,8 +355,7 @@ export function LessonsView({
                   <span className="min-w-0 flex-1 truncate font-medium text-slate-800 dark:text-slate-100">
                     {lesson.title || `Buổi ${lesson.sessionNumber}`}
                   </span>
-                  {isSubmitted ? <Badge tone="green">Đã phản hồi</Badge> : null}
-                  {isRead && !isSubmitted ? <Badge tone="slate">Đã đọc</Badge> : null}
+                  {isRead ? <Badge tone="slate">Đã đọc</Badge> : null}
                 </button>
               </li>
             );
@@ -641,14 +615,10 @@ function LessonDetail({
   lockedSessions = [],
   activeIndex,
   lesson,
-  classDoc,
-  student,
   programId,
   contentRevision = 0,
   onSelectLesson,
   onBack,
-  onSubmitted,
-  isFinalPhase = false,
   readOnly = false,
   showBack = true,
   backLabel = 'Danh sách',
@@ -1131,15 +1101,6 @@ function LessonDetail({
               </Button>
             </div>
           )}
-
-          {FEATURE_KNOWLEDGE_FEEDBACK_ENABLED && !isFinalPhase && !readOnly && (
-            <FeedbackForm
-              lesson={displayLesson}
-              classDoc={classDoc}
-              student={student}
-              onSubmitted={onSubmitted}
-            />
-          )}
         </div>
       </div>
 
@@ -1152,135 +1113,5 @@ function LessonDetail({
         onIndexChange={setIndex}
       />
     </div>
-  );
-}
-
-const EMPTY_FEEDBACK = {
-  understoodTopics: '',
-  unclearTopics: '',
-  understandingLevel: 3,
-  supportRequest: '',
-};
-
-function FeedbackForm({ lesson, classDoc, student, onSubmitted }) {
-  const toast = useToast();
-  const [form, setForm] = useState(EMPTY_FEEDBACK);
-  const [checking, setChecking] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
-
-  useEffect(() => {
-    setChecking(true);
-    setSubmitted(false);
-    setForm(EMPTY_FEEDBACK);
-    const unsubscribe = subscribeFeedbackReceipt(
-      classDoc.classCode,
-      student.id,
-      lesson.id,
-      (done) => {
-        setSubmitted(done);
-        setChecking(false);
-      },
-      () => setChecking(false),
-    );
-    return unsubscribe;
-  }, [lesson.id, classDoc.classCode, student.id]);
-
-  const update = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
-
-  const validate = () => {
-    if (form.understoodTopics.trim().length < 5) return 'Phần "đã hiểu" cần ít nhất 5 ký tự.';
-    if (form.unclearTopics.trim().length < 5) return 'Phần "chưa rõ" cần ít nhất 5 ký tự.';
-    return null;
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    const errorMsg = validate();
-    if (errorMsg) {
-      toast.error(errorMsg);
-      return;
-    }
-    setSubmitting(true);
-    try {
-      await submitKnowledgeReport({ student, classDoc, lesson, form });
-      setSubmitted(true);
-      onSubmitted?.(lesson.id);
-      toast.success('Đã gửi phản hồi.');
-    } catch (error) {
-      toast.error(getErrorMessage(error));
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  if (checking) {
-    return (
-      <div className="card mt-5 flex items-center justify-center p-6">
-        <Spinner />
-      </div>
-    );
-  }
-
-  if (submitted) {
-    return (
-      <div className="card mt-5 flex items-center gap-3 p-5">
-        <CheckCircle2 className="h-6 w-6 shrink-0 text-green-500" />
-        <Badge tone="green">Đã gửi phản hồi</Badge>
-      </div>
-    );
-  }
-
-  return (
-    <form onSubmit={handleSubmit} className="card mt-5 space-y-4 p-5">
-      <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">
-        Phản hồi buổi học
-      </h3>
-
-      <Field label="Bạn đã hiểu được gì?" required>
-        <Textarea
-          rows={3}
-          value={form.understoodTopics}
-          onChange={(e) => update('understoodTopics', e.target.value)}
-          placeholder="Ví dụ: vòng lặp for, hàm in ra màn hình..."
-        />
-      </Field>
-
-      <Field label="Phần nào còn chưa rõ?" required>
-        <Textarea
-          rows={3}
-          value={form.unclearTopics}
-          onChange={(e) => update('unclearTopics', e.target.value)}
-          placeholder="Ví dụ: chưa rõ cách dùng list..."
-        />
-      </Field>
-
-      <Field label="Mức độ hiểu bài">
-        <Select
-          value={form.understandingLevel}
-          onChange={(e) => update('understandingLevel', Number(e.target.value))}
-        >
-          {UNDERSTANDING_LEVELS.map((l) => (
-            <option key={l.value} value={l.value}>
-              {l.label}
-            </option>
-          ))}
-        </Select>
-      </Field>
-
-      <Field label="Cần hỗ trợ thêm? (tuỳ chọn)">
-        <Textarea
-          rows={2}
-          value={form.supportRequest}
-          onChange={(e) => update('supportRequest', e.target.value)}
-        />
-      </Field>
-
-      <div className="student-sticky-footer dark:border-slate-800">
-        <Button type="submit" size="lg" className="w-full min-h-12" loading={submitting}>
-          Gửi phản hồi
-        </Button>
-      </div>
-    </form>
   );
 }

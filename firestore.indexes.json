@@ -93,38 +93,6 @@
       ]
     },
     {
-      "collectionGroup": "knowledgeReportStudentSummaries",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "classCode",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "studentId",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "submittedAt",
-          "order": "DESCENDING"
-        }
-      ]
-    },
-    {
-      "collectionGroup": "showdownSessions",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "classCode",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "status",
-          "order": "ASCENDING"
-        }
-      ]
-    },
-    {
       "collectionGroup": "projectCodeSubmissions",
       "queryScope": "COLLECTION",
       "fields": [

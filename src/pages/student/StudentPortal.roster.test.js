@@ -24,10 +24,6 @@ vi.mock('../../services/curriculum.service.js', () => ({
   subscribeCurriculumProgram: vi.fn(() => () => {}),
 }));
 
-vi.mock('../../services/knowledgeReports.service.js', () => ({
-  getStudentFeedbackLessonIds: vi.fn(async () => []),
-}));
-
 vi.mock('../../services/studentGate.service.js', () => ({
   resolveClassCode: vi.fn(),
 }));

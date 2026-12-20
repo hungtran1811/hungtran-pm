@@ -1,21 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../services/knowledgeReports.service.js', () => ({
-  listKnowledgeReportsByClass: vi.fn(),
-}));
-
 vi.mock('../services/reports.service.js', () => ({
   listReportsByClass: vi.fn(),
 }));
 
-const { listKnowledgeReportsByClass } = await import('../services/knowledgeReports.service.js');
 const { listReportsByClass } = await import('../services/reports.service.js');
 const { loadAnalyticsByClass, studentsInClassCodes } = await import('./analyticsData.js');
 
 beforeEach(() => {
-  listKnowledgeReportsByClass.mockReset();
   listReportsByClass.mockReset();
-  listKnowledgeReportsByClass.mockResolvedValue([{ id: 'fb' }]);
   listReportsByClass.mockResolvedValue([{ id: 'rp' }]);
 });
 
@@ -29,19 +22,18 @@ describe('analytics reads', () => {
     expect(rows.map((row) => row.id)).toEqual(['in']);
   });
 
-  it('does not query progress reports when the page only needs feedback', async () => {
-    const result = await loadAnalyticsByClass(['WEB', 'GAME'], {
-      includeFeedback: true,
-      includeReports: false,
-    });
+  it('does not query anything when no class is in scope', async () => {
+    const result = await loadAnalyticsByClass([]);
     expect(listReportsByClass).not.toHaveBeenCalled();
-    expect(result.reportsByClass).toEqual({ WEB: [], GAME: [] });
+    expect(result).toEqual({ reportsByClass: {} });
   });
 
-  it('still loads one report query per class when reports are requested', async () => {
-    await loadAnalyticsByClass(['WEB', 'GAME']);
+  it('loads one report query per class and no feedback data', async () => {
+    const result = await loadAnalyticsByClass(['WEB', 'GAME']);
     expect(listReportsByClass).toHaveBeenCalledTimes(2);
     expect(listReportsByClass).toHaveBeenCalledWith('WEB', 100);
     expect(listReportsByClass).toHaveBeenCalledWith('GAME', 100);
+    expect(result).toEqual({ reportsByClass: { WEB: [{ id: 'rp' }], GAME: [{ id: 'rp' }] } });
+    expect(result).not.toHaveProperty('feedbacksByClass');
   });
 });

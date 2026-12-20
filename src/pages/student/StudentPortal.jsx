@@ -20,7 +20,6 @@ import {
   projectNameDisplay,
 } from '../../lib/classFinalMode.js';
 import {
-  FEATURE_CODING_SHOWDOWN_ENABLED,
   FEATURE_DRIVE_SUBMISSION_ENABLED,
   FEATURE_SPY_GAME_ENABLED,
 } from '../../config/features.js';
@@ -41,12 +40,6 @@ const LessonsViewLazy = lazy(() =>
   import('./LessonsView.jsx').then((m) => ({ default: m.LessonsView })),
 );
 
-const ShowdownStudentViewLazy = FEATURE_CODING_SHOWDOWN_ENABLED
-  ? lazy(() =>
-      import('./ShowdownStudentView.jsx').then((m) => ({ default: m.ShowdownStudentView })),
-    )
-  : null;
-
 const SpyStudentViewLazy = FEATURE_SPY_GAME_ENABLED
   ? lazy(() => import('./SpyStudentView.jsx').then((m) => ({ default: m.SpyStudentView })))
   : null;
@@ -59,7 +52,6 @@ export function StudentPortalPage() {
   const { classCode: rawCode } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const classCode = decodeURIComponent(rawCode || '');
-  const showdownParam = searchParams.get('showdown');
   const spyParam = searchParams.get('spy');
   const toast = useToast();
   const navigate = useNavigate();
@@ -79,18 +71,12 @@ export function StudentPortalPage() {
     setSelectedStudentId,
     selectedStudent,
     setSelectedStudent,
-    submittedLessonIds,
-    setSubmittedLessonIds,
   } = roster;
   const {
-    activeShowdown,
-    showdownSessionId,
     activeSpy,
     spySessionId,
     enterSpy,
     exitSpy,
-    enterShowdown,
-    exitShowdown,
   } = useStudentGameEntry({
     classCode,
     classDoc,
@@ -98,11 +84,9 @@ export function StudentPortalPage() {
     searchParams,
     setSearchParams,
     toast,
-    initialShowdown: showdownParam,
     initialSpy: spyParam,
   });
 
-  const isFinalPhase = classDoc?.curriculumPhase === 'final';
   const usesProjectWorkspace = studentUsesProjectWorkspace(classDoc, program);
   const onProjectHome = location.pathname.endsWith('/project');
 
@@ -123,13 +107,6 @@ export function StudentPortalPage() {
 
   const shellSubtitle = classDoc?.className || classDoc?.classCode || '';
   const sessionContext = studentSessionContextLabel(classDoc, activeLessonSession);
-
-  const showShowdownBanner =
-    FEATURE_CODING_SHOWDOWN_ENABLED &&
-    !showdownSessionId &&
-    activeShowdown &&
-    selectedStudent &&
-    ['lobby', 'playing', 'reveal'].includes(activeShowdown.status);
 
   const isPresentForSpy =
     Boolean(selectedStudent?.id) &&
@@ -220,38 +197,12 @@ export function StudentPortalPage() {
     );
   }
 
-  if (
-    FEATURE_CODING_SHOWDOWN_ENABLED &&
-    showdownSessionId &&
-    selectedStudent &&
-    ShowdownStudentViewLazy
-  ) {
-    const ShowdownStudentView = ShowdownStudentViewLazy;
-    return (
-      <StudentShell subtitle={`${classDoc.className || classDoc.classCode} · Coding Showdown`}>
-        <Suspense fallback={<FullPageLoader label="Đang tải Coding Showdown..." />}>
-          <ShowdownStudentView
-            sessionId={showdownSessionId}
-            classCode={classCode}
-            student={selectedStudent}
-            onExit={exitShowdown}
-          />
-        </Suspense>
-      </StudentShell>
-    );
-  }
-
   let gameJoin = null;
   if (showSpyBanner) {
     gameJoin = {
       variant: 'spy',
       crew: isCrewSpyBanner,
       onJoin: () => enterSpy(activeSpy.id),
-    };
-  } else if (showShowdownBanner) {
-    gameJoin = {
-      variant: 'showdown',
-      onJoin: () => enterShowdown(activeShowdown.id),
     };
   }
 
@@ -320,10 +271,7 @@ export function StudentPortalPage() {
           classDoc,
           program,
           student: selectedStudent,
-          submittedLessonIds,
-          isFinalPhase,
           setActiveLessonSession,
-          setSubmittedLessonIds,
         }}
       />
     </StudentShell>
@@ -592,10 +540,7 @@ export function StudentLearnRoute() {
     classDoc,
     program,
     student,
-    submittedLessonIds,
-    isFinalPhase,
     setActiveLessonSession,
-    setSubmittedLessonIds,
   } = useOutletContext();
   const location = useLocation();
   if (studentUsesProjectWorkspace(classDoc, program)) {
@@ -607,15 +552,10 @@ export function StudentLearnRoute() {
         classDoc={classDoc}
         program={program}
         student={student}
-        submittedLessonIds={submittedLessonIds}
-        isFinalPhase={isFinalPhase}
         hideLessonList
         showBack={false}
         autoOpenResume
         onActiveSessionChange={setActiveLessonSession}
-        onFeedbackSubmitted={(lessonId) =>
-          setSubmittedLessonIds((prev) => (prev.includes(lessonId) ? prev : [...prev, lessonId]))
-        }
       />
     </Suspense>
   );
@@ -740,9 +680,7 @@ export function StudentLessonsReviewRoute() {
     classDoc,
     program,
     student,
-    submittedLessonIds,
     setActiveLessonSession,
-    setSubmittedLessonIds,
   } = useOutletContext();
   const location = useLocation();
   if (!studentUsesProjectWorkspace(classDoc, program)) {
@@ -759,15 +697,10 @@ export function StudentLessonsReviewRoute() {
         classDoc={classDoc}
         program={program}
         student={student}
-        submittedLessonIds={submittedLessonIds}
-        isFinalPhase
         hideLessonList
         showBack={false}
         autoOpenResume
         onActiveSessionChange={setActiveLessonSession}
-        onFeedbackSubmitted={(lessonId) =>
-          setSubmittedLessonIds((prev) => (prev.includes(lessonId) ? prev : [...prev, lessonId]))
-        }
       />
     </Suspense>
   );

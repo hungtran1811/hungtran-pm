@@ -91,6 +91,6 @@ npx firebase-tools@latest deploy --only firestore:rules
 ## Ngoài phạm vi đợt này
 
 - Quay tên, Đoán số, Hộp bí ẩn (đã ổn)
-- Coding Showdown → plan riêng
+- Coding Showdown → đã gỡ ở V0.3 (dữ liệu cũ chỉ Admin đọc)
 - Olympia đã gỡ khỏi codebase
 - Wheel vẫn tắt flag

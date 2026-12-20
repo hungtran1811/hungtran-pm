@@ -15,7 +15,7 @@
 - [ ] Student portal: `/learn` auto-open lesson; final/project nav **Dự án | Bài giảng** + `/lessons`
 - [ ] HTML lesson preview in admin Bài giảng
 - [ ] Project report flow (final/project)
-- [ ] Spy checked with admin + student tabs (Showdown if flag enabled)
+- [ ] Spy checked with admin + student tabs
 
 ## Firestore / Deploy Notes
 

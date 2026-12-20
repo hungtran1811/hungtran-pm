@@ -2,11 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { subscribeClass } from '../../../services/classes.service.js';
 import { subscribeActiveStudentsByClass, subscribeStudent } from '../../../services/students.service.js';
 import { subscribeCurriculumProgram } from '../../../services/curriculum.service.js';
-import { getStudentFeedbackLessonIds } from '../../../services/knowledgeReports.service.js';
 import { getErrorMessage } from '../../../lib/firestore.js';
 import { resolveClassCode } from '../../../services/studentGate.service.js';
 import { useToast } from '../../../ui/components/Toast.jsx';
-import { FEATURE_KNOWLEDGE_FEEDBACK_ENABLED } from '../../../config/features.js';
 
 export function studentStorageKey(classCode) {
   return `student:${classCode}`;
@@ -30,7 +28,6 @@ export function useStudentClassRoster({ classCode, navigate }) {
     }
   });
   const [selectedStudent, setSelectedStudent] = useState(null);
-  const [submittedLessonIds, setSubmittedLessonIds] = useState([]);
   const locationSearchRef = useRef('');
   const rosterEpoch = useRef(0);
   const toastRef = useRef(toast);
@@ -160,24 +157,6 @@ export function useStudentClassRoster({ classCode, navigate }) {
   }, [classDoc?.curriculumProgramId, toast]);
 
   useEffect(() => {
-    if (!FEATURE_KNOWLEDGE_FEEDBACK_ENABLED || !selectedStudentId || !classDoc?.classCode) {
-      setSubmittedLessonIds([]);
-      return undefined;
-    }
-    let cancelled = false;
-    getStudentFeedbackLessonIds(classDoc.classCode, selectedStudentId)
-      .then((lessonIds) => {
-        if (!cancelled) setSubmittedLessonIds(lessonIds);
-      })
-      .catch((err) => {
-        if (!cancelled) toast.error(getErrorMessage(err));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedStudentId, classDoc?.classCode, toast]);
-
-  useEffect(() => {
     if (!selectedStudentId) {
       setSelectedStudent(null);
       return;
@@ -211,8 +190,6 @@ export function useStudentClassRoster({ classCode, navigate }) {
     setSelectedStudentId,
     selectedStudent,
     setSelectedStudent,
-    submittedLessonIds,
-    setSubmittedLessonIds,
     setLocationSearch,
   };
 }

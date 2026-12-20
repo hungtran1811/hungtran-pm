@@ -13,10 +13,6 @@ vi.mock('../services/reports.service.js', () => ({
   loadLatestReportsForStudents: vi.fn(async () => new Map([['s1', { id: 'r1' }]])),
 }));
 
-vi.mock('../services/knowledgeReports.service.js', () => ({
-  listKnowledgeReportsByClass: vi.fn(async () => []),
-}));
-
 vi.mock('../services/classes.service.js', () => ({
   listClasses: vi.fn(),
 }));
@@ -24,13 +20,12 @@ vi.mock('../services/classes.service.js', () => ({
 const { fetchAdminBaseData } = await import('./adminDataCache.js');
 const { listLatestSubmissionsByClassLesson } = await import('../services/submissions.service.js');
 const { loadLatestReportsForStudents } = await import('../services/reports.service.js');
-const { listKnowledgeReportsByClass } = await import('../services/knowledgeReports.service.js');
+const adminPanelData = await import('./adminPanelData.js');
 const {
   invalidateAdminSnapshots,
   loadDashboardOpsSnapshot,
-  loadFeedbackByClassCodes,
   loadReportsPanelSnapshot,
-} = await import('./adminPanelData.js');
+} = adminPanelData;
 
 const oldClass = { classCode: 'OLD', status: 'active', curriculumCurrentSession: 1 };
 const newClass = { classCode: 'NEW', status: 'active', curriculumCurrentSession: 1 };
@@ -40,8 +35,6 @@ beforeEach(() => {
   fetchAdminBaseData.mockReset();
   listLatestSubmissionsByClassLesson.mockReset();
   loadLatestReportsForStudents.mockClear();
-  listKnowledgeReportsByClass.mockReset();
-  listKnowledgeReportsByClass.mockResolvedValue([]);
   listLatestSubmissionsByClassLesson.mockResolvedValue([]);
 });
 
@@ -122,23 +115,10 @@ describe('admin snapshot races', () => {
     expect(loadLatestReportsForStudents).not.toHaveBeenCalled();
   });
 
-  it('does not cache class feedback that arrives after a newer load', async () => {
-    const slow = deferred();
-    const fast = deferred();
-    listKnowledgeReportsByClass
-      .mockReturnValueOnce(slow.promise)
-      .mockReturnValueOnce(fast.promise);
-    const first = loadFeedbackByClassCodes(['OLD']);
-    const second = loadFeedbackByClassCodes(['NEW']);
-    fast.resolve([{ id: 'new' }]);
-    await expect(second).resolves.toEqual({ NEW: [{ id: 'new' }] });
-    slow.resolve([{ id: 'old' }]);
-    await expect(first).rejects.toMatchObject({ discarded: true });
-
-    listKnowledgeReportsByClass.mockResolvedValue([{ id: 'cached' }]);
-    const warm = await loadFeedbackByClassCodes(['NEW']);
-    expect(warm).toEqual({ NEW: [{ id: 'new' }] });
-    expect(listKnowledgeReportsByClass).toHaveBeenCalledTimes(2);
+  it('no longer exposes knowledge feedback loaders', () => {
+    expect(adminPanelData).not.toHaveProperty('loadFeedbackByClassCodes');
+    expect(adminPanelData).not.toHaveProperty('loadFeedbackPanelSnapshot');
+    expect(adminPanelData).not.toHaveProperty('FEEDBACK_CACHE_TTL_MS');
   });
 });
 

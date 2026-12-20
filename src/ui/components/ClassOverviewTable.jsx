@@ -24,7 +24,6 @@ export function ClassOverviewTable({
   rows,
   scopeClasses,
   showStatus = false,
-  showUnderstanding = false,
   linkToReports = false,
   linkToStudents = false,
 }) {
@@ -131,9 +130,6 @@ export function ClassOverviewTable({
                     <th className="bg-white px-3 py-2.5 pr-3 dark:bg-slate-900">HS</th>
                     <th className="bg-white px-3 py-2.5 pr-3 dark:bg-slate-900">Hoàn thành</th>
                     <th className="bg-white px-3 py-2.5 pr-3 dark:bg-slate-900">Tiến độ TB</th>
-                    {showUnderstanding && (
-                      <th className="bg-white px-3 py-2.5 pr-3 dark:bg-slate-900">Hiểu bài TB</th>
-                    )}
                     <th className="bg-white px-3 py-2.5 dark:bg-slate-900">Gợi ý</th>
                   </tr>
                 </thead>
@@ -186,11 +182,6 @@ export function ClassOverviewTable({
                         <td className="px-3 py-2.5 pr-3">{row.students}</td>
                         <td className="px-3 py-2.5 pr-3">{row.completionRate}%</td>
                         <td className="px-3 py-2.5 pr-3">{row.avgProgress}%</td>
-                        {showUnderstanding && (
-                          <td className="px-3 py-2.5 pr-3">
-                            {row.avgUnderstanding != null ? `${row.avgUnderstanding}/5` : '—'}
-                          </td>
-                        )}
                         <td className="px-3 py-2.5">
                           <span
                             className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${

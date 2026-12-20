@@ -102,7 +102,6 @@ vi.mock('firebase/firestore', () => ({
   writeBatch: firestoreMock.writeBatch,
 }));
 
-import { submitKnowledgeReport } from './knowledgeReports.service.js';
 import { submitProgressReport } from './reports.service.js';
 
 const student = {
@@ -118,55 +117,12 @@ const classDoc = {
   curriculumProgramId: 'python-basic',
 };
 
-const lesson = {
-  id: 'lesson-2',
-  sessionNumber: 2,
-  title: 'Lists',
-};
-
 beforeEach(() => {
   firestoreMock.reset();
   candidateMock.firstExistingDoc = null;
 });
 
 describe('student Firestore write shapes', () => {
-  it('writes knowledge feedback, receipt, summary and feedback index in one batch', async () => {
-    await submitKnowledgeReport({
-      student,
-      classDoc,
-      lesson,
-      form: {
-        understoodTopics: 'Em hiểu vòng lặp',
-        unclearTopics: 'Em chưa rõ list lồng nhau',
-        understandingLevel: 4,
-        supportRequest: 'Muốn xem thêm ví dụ',
-      },
-    });
-
-    const paths = firestoreMock.state.batchOps.map((op) => op.ref.path);
-    expect(paths).toEqual([
-      'knowledgeReports/PY101__student-1__lesson-2',
-      'knowledgeReportReceipts/PY101__student-1__lesson-2',
-      'knowledgeReportStudentSummaries/PY101__student-1__lesson-2',
-      'studentFeedbackIndex/PY101__student-1',
-    ]);
-
-    const feedback = firestoreMock.state.batchOps[0].data;
-    expect(feedback).toMatchObject({
-      classCode: 'PY101',
-      studentId: 'student-1',
-      studentName: 'An Nguyen',
-      lessonId: 'lesson-2',
-      sessionNumber: 2,
-      understandingLevel: 4,
-    });
-    expect(firestoreMock.state.batchOps[3].options).toEqual({ merge: true });
-    expect(firestoreMock.state.batchOps[3].data.lessonIds).toEqual({
-      __op: 'arrayUnion',
-      values: ['lesson-2'],
-    });
-  });
-
   it('creates a progress report and mirrors latest progress onto the student snapshot', async () => {
     await submitProgressReport({
       student,

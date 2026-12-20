@@ -31,16 +31,13 @@ import {
   subscribeClasses,
   updateClass,
 } from '../../services/classes.service.js';
-import { invalidateAdminSnapshots, loadFeedbackByClassCodes } from '../../lib/adminPanelData.js';
+import { invalidateAdminSnapshots } from '../../lib/adminPanelData.js';
 import { listCurriculumPrograms } from '../../services/curriculum.service.js';
-import { averageUnderstanding } from '../../lib/classAnalytics.js';
-import { UnderstandingDots } from '../../ui/components/SubmissionDisplay.jsx';
-import { useSettings } from '../../state/settings.store.jsx';
 import { getErrorMessage } from '../../lib/firestore.js';
 import { filterClassesBySubject, subjectsWithClasses } from '../../lib/subjectGroups.js';
 import { classesListMessage, readClassesView, writeClassesView } from '../../lib/adminUiState.js';
 import { CodeSubmissionsPurgePanel } from '../../ui/components/CodeSubmissionsPurgePanel.jsx';
-import { FEATURE_KNOWLEDGE_FEEDBACK_ENABLED, FEATURE_CODE_UPLOAD_ENABLED } from '../../config/features.js';
+import { FEATURE_CODE_UPLOAD_ENABLED } from '../../config/features.js';
 import { getPublicBaseUrl } from '../../config/publicUrl.js';
 import { classRoadmapSessions, defaultLessonKey } from '../../lib/submissionLessons.js';
 import {
@@ -113,7 +110,6 @@ export function ClassesPage() {
   const [tab, setTab] = useState(() => readClassesView().tab);
   const [subjectFilter, setSubjectFilter] = useState(() => readClassesView().subject);
   const [classSearch, setClassSearch] = useState(() => readClassesView().search);
-  const [feedbacksByClass, setFeedbacksByClass] = useState({});
 
   const reloadPrograms = async () => {
     try {
@@ -210,37 +206,6 @@ export function ClassesPage() {
     return list;
   }, [tabClasses, subjectFilter, programsById, searchQuery]);
 
-  const visibleClassCodes = useMemo(
-    () => visibleClasses.map((c) => c.classCode).join('|'),
-    [visibleClasses],
-  );
-
-  useEffect(() => {
-    if (!FEATURE_KNOWLEDGE_FEEDBACK_ENABLED) {
-      setFeedbacksByClass({});
-      return undefined;
-    }
-    let cancelled = false;
-    const codes = visibleClassCodes ? visibleClassCodes.split('|').filter(Boolean) : [];
-    if (!codes.length) {
-      setFeedbacksByClass({});
-      return undefined;
-    }
-    loadFeedbackByClassCodes(codes)
-      .then((map) => {
-        if (cancelled) return;
-        setFeedbacksByClass(map);
-      })
-      .catch((error) => {
-        if (cancelled || error?.discarded) return;
-        setFeedbacksByClass({});
-        toast.error(getErrorMessage(error));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [visibleClassCodes, toast]);
-
   return (
     <AppShell
       title="Lớp học"
@@ -306,19 +271,6 @@ export function ClassesPage() {
               key={cls.id}
               cls={cls}
               programs={programs}
-              avgUnderstanding={
-                FEATURE_KNOWLEDGE_FEEDBACK_ENABLED
-                  ? averageUnderstanding(feedbacksByClass[cls.classCode] || [])
-                  : null
-              }
-              sessionAvgUnderstanding={
-                FEATURE_KNOWLEDGE_FEEDBACK_ENABLED
-                  ? averageUnderstanding(
-                      feedbacksByClass[cls.classCode] || [],
-                      cls.curriculumCurrentSession,
-                    )
-                  : null
-              }
               onEdit={() => openEdit(cls)}
               onDelete={() => setDeleteTarget(cls)}
               onArchive={() => handleStatusChange(cls, 'completed')}
@@ -594,8 +546,6 @@ function StudiedCourseModal({ cls, programs, onClose }) {
 function ClassCard({
   cls,
   programs,
-  avgUnderstanding,
-  sessionAvgUnderstanding,
   onEdit,
   onDelete,
   onArchive,
@@ -604,7 +554,6 @@ function ClassCard({
   const archived = cls.status !== 'active';
   const [detailOpen, setDetailOpen] = useState(false);
   const [studiedOpen, setStudiedOpen] = useState(false);
-  const { understandingTone } = useSettings();
   const program = programs.find((p) => p.id === cls.curriculumProgramId);
 
   return (
@@ -644,43 +593,6 @@ function ClassCard({
           <dt className="text-muted">Học sinh</dt>
           <dd className="font-medium text-ink">{cls.studentCount}</dd>
         </div>
-        {FEATURE_KNOWLEDGE_FEEDBACK_ENABLED && (
-          <div className="flex items-center justify-between gap-2">
-            <dt className="text-muted">Hiểu bài TB</dt>
-            <dd className="flex flex-col items-end gap-1">
-              {avgUnderstanding != null ? (
-                <>
-                  <span
-                    className={`text-sm font-semibold tabular-nums ${
-                      (() => {
-                        const tone = understandingTone(Math.round(avgUnderstanding));
-                        if (tone === 'green') return 'text-emerald-600 dark:text-emerald-400';
-                        if (tone === 'amber') return 'text-amber-600 dark:text-amber-400';
-                        if (tone === 'red') return 'text-red-600 dark:text-red-400';
-                        return 'text-slate-700 dark:text-slate-200';
-                      })()
-                    }`}
-                  >
-                    {avgUnderstanding}/5
-                  </span>
-                  <UnderstandingDots level={Math.round(avgUnderstanding)} />
-                </>
-              ) : (
-                <span className="font-medium text-muted">—</span>
-              )}
-            </dd>
-          </div>
-        )}
-        {FEATURE_KNOWLEDGE_FEEDBACK_ENABLED
-          && Number(cls.curriculumCurrentSession) > 0
-          && sessionAvgUnderstanding != null && (
-          <div className="flex justify-between">
-            <dt className="text-muted">Buổi {cls.curriculumCurrentSession}</dt>
-            <dd className="font-medium text-ink">
-              {sessionAvgUnderstanding}/5
-            </dd>
-          </div>
-        )}
         <div className="flex justify-between">
           <dt className="text-muted">Cuối khóa</dt>
           <dd className="font-medium text-ink">

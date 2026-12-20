@@ -44,7 +44,6 @@ export function toClassModel(snapshot) {
     studentCount: Number(data.studentCount ?? 0),
     driveFolderId: data.driveFolderId ?? '',
     driveSchoolPackFolderId: data.driveSchoolPackFolderId ?? '',
-    activeShowdownSessionId: data.activeShowdownSessionId ?? null,
     activeSpySessionId: data.activeSpySessionId ?? null,
     completedAt: toDate(data.completedAt),
     codeSubmissionsPurgedAt: toDate(data.codeSubmissionsPurgedAt),
@@ -172,43 +171,6 @@ export function toCodeSubmissionModel(snapshot) {
         }))
       : [],
     updatedAt: toDate(data.updatedAt),
-  };
-}
-
-export function toFeedbackSummaryModel(snapshot) {
-  const data = snapshot.data() || {};
-  return {
-    id: snapshot.id,
-    feedbackId: data.feedbackId ?? snapshot.id,
-    classCode: data.classCode ?? '',
-    studentId: data.studentId ?? '',
-    lessonId: data.lessonId ?? '',
-    sessionNumber: Number(data.sessionNumber ?? 0),
-    understoodTopics: data.understoodTopics ?? '',
-    unclearTopics: data.unclearTopics ?? '',
-    understandingLevel: Number(data.understandingLevel ?? 3),
-    supportRequest: data.supportRequest ?? '',
-    submittedAt: toDate(data.submittedAt),
-  };
-}
-
-export function toKnowledgeReportModel(snapshot) {
-  const data = snapshot.data() || {};
-  return {
-    id: snapshot.id,
-    feedbackId: data.feedbackId ?? snapshot.id,
-    classCode: data.classCode ?? '',
-    studentId: data.studentId ?? '',
-    studentName: data.studentName ?? '',
-    curriculumProgramId: data.curriculumProgramId ?? '',
-    sessionNumber: Number(data.sessionNumber ?? 0),
-    lessonId: data.lessonId ?? '',
-    understoodTopics: data.understoodTopics ?? '',
-    unclearTopics: data.unclearTopics ?? '',
-    understandingLevel: Number(data.understandingLevel ?? 0),
-    supportRequest: data.supportRequest ?? '',
-    submittedAt: toDate(data.submittedAt),
-    createdAt: toDate(data.createdAt),
   };
 }
 

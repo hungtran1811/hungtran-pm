@@ -20,7 +20,7 @@ import { SkeletonCardGrid, SkeletonRows } from '../../ui/components/Skeleton.jsx
 import { useToast } from '../../ui/components/Toast.jsx';
 import { filterClassesForAnalytics } from '../../services/classes.service.js';
 import { fetchAdminBaseData, invalidateAdminDataCache } from '../../lib/adminDataCache.js';
-import { loadAnalyticsByClass, studentsInClassCodes } from '../../lib/analyticsData.js';
+import { studentsInClassCodes } from '../../lib/analyticsData.js';
 import {
   classComparisonRows,
   studentStatusDistribution,
@@ -30,10 +30,7 @@ import {
 } from '../../lib/classAnalytics.js';
 import { getErrorMessage } from '../../lib/firestore.js';
 import { ClassOverviewTable } from '../../ui/components/ClassOverviewTable.jsx';
-import {
-  FEATURE_KNOWLEDGE_FEEDBACK_ENABLED,
-  FEATURE_PROGRESS_REPORTS_ENABLED,
-} from '../../config/features.js';
+import { FEATURE_PROGRESS_REPORTS_ENABLED } from '../../config/features.js';
 
 const TABS = [
   { id: 'active', label: 'Đang hoạt động' },
@@ -70,7 +67,6 @@ export function AnalyticsPage() {
 
   const [classes, setClasses] = useState([]);
   const [students, setStudents] = useState([]);
-  const [feedbacksByClass, setFeedbacksByClass] = useState({});
   const [hasLoaded, setHasLoaded] = useState(false);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -104,17 +100,6 @@ export function AnalyticsPage() {
 
       const codes = filterClassesForAnalytics(base.classes, showArchived).map((c) => c.classCode);
       setStudents(studentsInClassCodes(base.students, codes));
-
-      if (FEATURE_KNOWLEDGE_FEEDBACK_ENABLED) {
-        const { feedbacksByClass: fb } = await loadAnalyticsByClass(codes, {
-          includeFeedback: true,
-          includeReports: false,
-        });
-        if (generation !== loadGeneration.current) return;
-        setFeedbacksByClass(fb);
-      } else {
-        setFeedbacksByClass({});
-      }
       setHasLoaded(true);
       setLastLoadedAt(Date.now());
       setFiltersDirty(false);
@@ -145,8 +130,8 @@ export function AnalyticsPage() {
   );
 
   const classOverview = useMemo(
-    () => classComparisonRows(scopeClasses, students, feedbacksByClass),
-    [scopeClasses, students, feedbacksByClass],
+    () => classComparisonRows(scopeClasses, students),
+    [scopeClasses, students],
   );
 
   const summaryStats = useMemo(() => {
@@ -406,7 +391,6 @@ export function AnalyticsPage() {
                 rows={classOverview}
                 scopeClasses={scopeClasses}
                 showStatus={tab === 'all'}
-                showUnderstanding={FEATURE_KNOWLEDGE_FEEDBACK_ENABLED}
                 linkToReports={FEATURE_PROGRESS_REPORTS_ENABLED}
                 linkToStudents={!FEATURE_PROGRESS_REPORTS_ENABLED}
               />

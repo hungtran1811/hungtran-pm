@@ -11,14 +11,16 @@ Webapp quản lý lớp học lập trình (một giáo viên), xây dựng bằ
 | **Tổng quan**         | KPI lớp mở / cần hỗ trợ / thiếu báo cáo·file, bảng ops, đổi buổi tại chỗ, shortcut                                        |
 | **Lớp học**           | CRUD, ẩn/hiện, active/hoàn thành/lưu trữ, gắn chương trình, phase học/cuối khóa, `finalMode` project/exam, copy link lớp  |
 | **Học sinh**          | CRUD theo lớp, snapshot tiến độ, **duyệt tên dự án**, lịch sử báo cáo                                                     |
-| **Báo cáo & nộp bài** | `/admin/reports` — báo cáo tiến độ + file Drive; lọc lớp/buổi/Thiếu·Đủ; mở file trên Drive. Tab phản hồi buổi học chỉ khi bật cờ (hiện tắt) |
+| **Báo cáo & nộp bài** | `/admin/reports` — báo cáo tiến độ + file Drive; lọc lớp/buổi/Thiếu·Đủ; mở file trên Drive |
 | **Thống kê**          | Thanh phân bố CSS (trạng thái / tiến độ), bảng so sánh lớp; snapshot bấm **Tải thống kê**                                 |
 | **Bài giảng**         | CRUD chương trình & bài (HTML + ảnh Cloudinary); **tài nguyên buổi** (zip/py/html/pdf/txt ≤100MB lên Drive, HS bấm tải)   |
-| **Mini game**         | Quay tên, đoán số, lật bài, hộp bí ẩn, **Truy tìm gián điệp** (realtime); điểm danh có mặt. Coding Showdown tắt UI        |
+| **Mini game**         | Quay tên, đoán số, lật bài, hộp bí ẩn, **Truy tìm gián điệp** (realtime); điểm danh có mặt        |
 
-Đường dẫn cũ vẫn hoạt động: `/admin/feedback` → báo cáo HS; `/admin/quiz` và `/admin/scores` → thống kê.
+Đường dẫn cũ vẫn hoạt động: `/admin/feedback` → tab báo cáo tiến độ; `/admin/quiz` và `/admin/scores` → thống kê.
 
-**Màn chiếu Showdown:** `/present/:sessionId` (không cần đăng nhập admin shell).
+**Màn chiếu Spy:** `/present/spy/:sessionId` (không cần đăng nhập admin shell).
+
+**Đã gỡ ở V0.3:** Coding Showdown và Phản hồi buổi học (Knowledge Feedback) không còn trong sản phẩm. Dữ liệu cũ vẫn nằm trong Firestore, chỉ Admin đọc được; không xóa dữ liệu production. Chi tiết: [`docs/v0/v0.3-remove-showdown-knowledge-feedback/HANDOFF.md`](docs/v0/v0.3-remove-showdown-knowledge-feedback/HANDOFF.md).
 
 ### Khu học sinh (`/c/:classCode`, không đăng nhập)
 
@@ -28,9 +30,9 @@ Webapp quản lý lớp học lập trình (một giáo viên), xây dựng bằ
 - **Phase cuối khóa + project:** `/c/:code/project` — form đề xuất / báo cáo tiến độ; navbar **Dự án | Bài giảng** (desktop + bottom nav mobile); xem lại bài tại `/c/:code/lessons`
 - **Phase cuối khóa + exam:** `/c/:code/learn` — vẫn xem bài giảng; không có form báo cáo tiến độ dự án
 - **Nộp bài Drive:** `/c/:code/submit` (hoặc `/submit` + mã lớp) — chọn buổi, upload ≤150MB lên Drive; HS thấy buổi đã nộp + giờ + tên file, **không** tải file. Admin xem tại `/admin/reports`. Setup: [`docs/student-submission.md`](docs/student-submission.md)
-- **Mini game realtime:** banner tham gia Showdown / Spy trên cổng HS (`?showdown=`, `?spy=`)
+- **Mini game realtime:** banner tham gia Spy trên cổng HS (`?spy=`)
 
-**Feature flags** (xem [`src/config/features.js`](src/config/features.js)): phản hồi buổi học (`FEATURE_KNOWLEDGE_FEEDBACK_ENABLED`) và Coding Showdown hiện **tắt UI**; Spy và nộp bài Drive bật.
+**Feature flags** (xem [`src/config/features.js`](src/config/features.js)): Spy, nộp bài Drive, báo cáo tiến độ, tài nguyên buổi học.
 
 Giao diện responsive, **dark mode**.
 
@@ -38,7 +40,7 @@ Giao diện responsive, **dark mode**.
 
 - React 19, React Router 7, Vite 8, Tailwind CSS 4
 - Firebase Auth + Firestore
-- marked + DOMPurify; CodeMirror + Pyodide (Coding Showdown — UI đang tắt)
+- marked + DOMPurify
 - Cloudinary (ảnh bài giảng)
 
 ## Cấu trúc (rút gọn)
@@ -49,13 +51,13 @@ src/
   netlify/functions/      # Drive resumable session + ghi submissions
   pages/admin/            # Dashboard, Classes, Students, ReportsHub, Lessons, Analytics, MiniGames
   pages/student/          # StudentPortal, LessonsView, FinalProjectStudentView
-  services/               # Firestore: classes, students, reports, knowledgeReports, curriculum
+  services/               # Firestore: classes, students, reports, curriculum, spy
   lib/                    # studentWorkspace, lessonHtml, adminPanelData, analyticsData, …
   ui/components/          # AppShell, LessonContent, BrandLogo, Modal, Toast, …
   state/auth.store.jsx    # auth + kiểm tra admins/{email}
 public/                   # logo-wordmark.svg, logo-icon.svg, favicon.svg
 firestore.rules           # bảo mật ghi công khai (HS) + admin
-scripts/                  # migrate program IDs, lessons HTML, feedback index
+scripts/                  # migrate program IDs, lessons HTML
 ```
 
 ## Chạy local
@@ -118,11 +120,9 @@ Cần `firebase login` hoặc Application Default Credentials:
 ```bash
 npm run migrate:programs:dry
 npm run migrate:lessons:dry
-npm run migrate:feedback-index:dry
 # OK thì:
 npm run migrate:programs
 npm run migrate:lessons
-npm run migrate:feedback-index
 ```
 
 Migration Markdown → HTML là một bước rollout riêng, mặc định dry-run và bắt buộc có project ID rõ ràng:
@@ -140,7 +140,6 @@ npm run migrate:lessons:html:apply
 | `migrate:lessons`              | `lessons[]` embed → subcollection `lessons/`                         |
 | `migrate:lessons:html`         | Dry-run chuyển Markdown → HTML đã sanitize; giữ Markdown để rollback |
 | `migrate:lessons:presentation` | Dry-run gán preset giao diện `hungtran-v1`; không sửa HTML/Markdown  |
-| `migrate:feedback-index`       | Backfill `studentFeedbackIndex` từ `knowledgeReports`                |
 
 Chi tiết backup, idempotency, apply và rollback: [`docs/LESSON_HTML_MIGRATION.md`](docs/LESSON_HTML_MIGRATION.md).
 Runbook preset giao diện bài giảng: [`docs/LESSON_PRESENTATION_MIGRATION.md`](docs/LESSON_PRESENTATION_MIGRATION.md).
@@ -155,8 +154,8 @@ Runbook preset giao diện bài giảng: [`docs/LESSON_PRESENTATION_MIGRATION.md
 - [ ] Upload ảnh bài giảng (Cloudinary)
 - [ ] Refresh sâu URL (SPA), dark mode
 - [ ] **Mini game:** điểm danh → Quay tên chỉ trong nhóm có mặt
-- [ ] **Spy / Showdown:** tạo phòng → HS join → vote / thi đấu → reveal
-- [ ] `npm run test` pass (Vitest — logic điểm danh, Showdown, bài giảng)
+- [ ] **Spy:** tạo phòng → HS join → vote → reveal
+- [ ] `npm run test` pass (Vitest — logic điểm danh, Spy, bài giảng)
 
 ## Mô hình dữ liệu (chính)
 
@@ -165,12 +164,12 @@ Runbook preset giao diện bài giảng: [`docs/LESSON_PRESENTATION_MIGRATION.md
 | `classes`                                                                | Lớp, phase, buổi hiện tại, chương trình, `finalMode`                                 |
 | `students`                                                               | HS + snapshot tiến độ + tên dự án (pending/approved)                                 |
 | `reports`                                                                | Báo cáo tiến độ sản phẩm                                                             |
-| `knowledgeReports` + `knowledgeReportReceipts`                           | Phản hồi buổi học                                                                    |
-| `studentFeedbackIndex`                                                   | Index `lessonIds[]` theo lớp+HS (1 read cổng HS)                                     |
+| `knowledgeReports`, `knowledgeReportReceipts`, `knowledgeReportStudentSummaries`, `studentFeedbackIndex` | Phản hồi buổi học đã gỡ ở V0.3; dữ liệu giữ nguyên, chỉ Admin đọc |
 | `curriculumPrograms` + `…/lessons`                                       | Chương trình; bài dual-format HTML/Markdown trong subcollection hoặc embedded legacy |
 | `quizPublicQuestionBanks`, `studentQuizSubmissions`, `studentQuizLatest` | Legacy quiz (không còn UI; collection giữ nguyên)                                    |
 | `practiceQuizPublicBanks`, `practiceQuizSubmissions`                     | Legacy ôn tập (không còn UI; collection giữ nguyên)                                  |
-| `showdownSessions`, `spySessions`, `minigameAttendance`                  | Mini game realtime & điểm danh                                                       |
+| `spySessions`, `minigameAttendance`                                      | Mini game realtime & điểm danh                                                       |
+| `showdownSessions`, `showdownAnswerKeys`, `showdownQuestions`, `showdownMatrices` | Coding Showdown đã gỡ ở V0.3; dữ liệu giữ nguyên, chỉ Admin đọc |
 | `admins`                                                                 | Quyền admin (email → `active`)                                                       |
 
 Ghi từ cổng học sinh được kiểm soát bởi `firestore.rules` (batched write cho receipt/snapshot).

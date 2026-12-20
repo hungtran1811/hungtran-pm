@@ -29,11 +29,7 @@ npm run deploy:firestore
 
 Các write từ cổng học sinh phải giữ đúng shape vì `firestore.rules` kiểm tra bằng `getAfter()` và field whitelist.
 
-- Phản hồi buổi học phải ghi cùng batch:
-  - `knowledgeReports/{classCode}__{studentId}__{lessonId}`
-  - `knowledgeReportReceipts/{sameId}`
-  - `knowledgeReportStudentSummaries/{sameId}`
-  - `studentFeedbackIndex/{classCode}__{studentId}` với `lessonIds: arrayUnion(lessonId)`
+- Phản hồi buổi học (Knowledge Feedback) và Coding Showdown đã gỡ ở V0.3. Không còn write công khai nào vào `knowledgeReports`, `knowledgeReportReceipts`, `knowledgeReportStudentSummaries`, `studentFeedbackIndex`, `showdownSessions` (kể cả `participants`/`responses`), `showdownAnswerKeys`, `showdownQuestions`, `showdownMatrices`. Dữ liệu cũ giữ nguyên, chỉ Admin đọc/ghi; test chặn quyền nằm ở `firestore-rules/retired-features.test.js`. Không xóa các collection này khi chưa có kế hoạch lưu trữ được duyệt.
 - Báo cáo tiến độ dự án phải ghi cùng batch:
   - `reports/{generatedId}` với `lessonKey` dạng `L01` / `L02`… (bản cũ `B01` vẫn đọc được)
   - `students/{studentId}` với `latestReportId` trỏ đúng report mới
@@ -46,7 +42,7 @@ Các write từ cổng học sinh phải giữ đúng shape vì `firestore.rules
 - Chỉ tách file lớn sau khi đã có test bao quanh hành vi liên quan.
 - Tách theo hành vi, không theo “cho file ngắn lại”. Ví dụ: question engine, scoring, session state machine, editor form, presentation UI.
 - Không đổi schema production nếu chưa có script migrate/dry-run và rollback note.
-- Với Showdown/Spy, luôn test bằng ít nhất 2 browser/tab: admin điều khiển, học sinh join và gửi dữ liệu.
+- Với Spy, luôn test bằng ít nhất 2 browser/tab: admin điều khiển, học sinh join và gửi dữ liệu.
 
 ## Smoke 5 phút sau push main / deploy Netlify
 

@@ -1,10 +1,6 @@
-import { studentsMissingFeedback, studentsMissingReport } from './submissionTracking.js';
-import {
-  FEATURE_KNOWLEDGE_FEEDBACK_ENABLED,
-  FEATURE_PROGRESS_REPORTS_ENABLED,
-} from '../config/features.js';
+import { studentsMissingReport } from './submissionTracking.js';
+import { FEATURE_PROGRESS_REPORTS_ENABLED } from '../config/features.js';
 import { STATUSES } from '../constants/index.js';
-import { normalizeLessonKey } from './submissionFileName.js';
 
 export function weekLabel(date) {
   if (!date?.getTime) return '—';
@@ -30,37 +26,6 @@ export function aggregateWeeklyProgress(reports) {
     .slice(-8);
 }
 
-/** Per-session average understanding level (1–5). */
-export function averageUnderstanding(feedbacks, sessionNumber = null) {
-  const list =
-    sessionNumber != null
-      ? feedbacks.filter((f) => Number(f.sessionNumber) === Number(sessionNumber))
-      : feedbacks;
-  if (!list.length) return null;
-  return Number(
-    (list.reduce((sum, f) => sum + Number(f.understandingLevel || 0), 0) / list.length).toFixed(1),
-  );
-}
-
-/** Heatmap data: average understanding per session. */
-export function sessionUnderstandingHeatmap(feedbacks) {
-  const bySession = new Map();
-  feedbacks.forEach((f) => {
-    const s = Number(f.sessionNumber) || 0;
-    if (!bySession.has(s)) bySession.set(s, { sum: 0, count: 0 });
-    const e = bySession.get(s);
-    e.sum += Number(f.understandingLevel || 0);
-    e.count += 1;
-  });
-  return [...bySession.entries()]
-    .sort((a, b) => a[0] - b[0])
-    .map(([session, { sum, count }]) => ({
-      session: normalizeLessonKey(session),
-      avg: Number((sum / count).toFixed(1)),
-      count,
-    }));
-}
-
 function needsSupport(student) {
   return student?.currentStatus === 'Cần hỗ trợ';
 }
@@ -81,7 +46,7 @@ function classStatusBadge(cls, classStudents) {
   return { id: 'ok', label: 'OK', tone: 'green', count: 0 };
 }
 
-export function classComparisonRows(activeClasses, students, feedbacksByClass = {}) {
+export function classComparisonRows(activeClasses, students) {
   return activeClasses.map((cls) => {
     const classStudents = students.filter((s) => s.active && s.classCode === cls.classCode);
     const total = classStudents.length;
@@ -89,10 +54,6 @@ export function classComparisonRows(activeClasses, students, feedbacksByClass = 
     const avgProgress = total
       ? Math.round(classStudents.reduce((sum, s) => sum + Number(s.currentProgressPercent || 0), 0) / total)
       : 0;
-    const feedbacks = feedbacksByClass[cls.classCode] || [];
-    const avgUnderstanding = FEATURE_KNOWLEDGE_FEEDBACK_ENABLED
-      ? (averageUnderstanding(feedbacks) ?? 0)
-      : null;
     const needSupport = classStudents.filter(needsSupport).length;
     const missingReports =
       cls.curriculumPhase === 'final' ? studentsMissingReport(classStudents).length : 0;
@@ -102,7 +63,6 @@ export function classComparisonRows(activeClasses, students, feedbacksByClass = 
       students: total,
       completionRate: total ? Math.round((done / total) * 100) : 0,
       avgProgress,
-      avgUnderstanding,
       needSupport,
       missingReports,
       badge: classStatusBadge(cls, classStudents),
@@ -198,68 +158,11 @@ export function phaseSplit(classes = []) {
   return { learning, finalPhase, total: classes.length };
 }
 
-export function buildMissingSubmissionItemsSync(activeClasses, students, feedbacksByClass = {}) {
+export function buildMissingSubmissionItemsSync(activeClasses, students) {
   const items = [];
   for (const cls of activeClasses) {
     const classStudents = students.filter((s) => s.active && s.classCode === cls.classCode);
     if (!classStudents.length) continue;
-
-    if (
-      FEATURE_KNOWLEDGE_FEEDBACK_ENABLED
-      && cls.curriculumPhase === 'learning'
-      && Number(cls.curriculumCurrentSession) > 0
-    ) {
-      const feedbacks = feedbacksByClass[cls.classCode] || [];
-      const missing = studentsMissingFeedback(classStudents, feedbacks, cls.curriculumCurrentSession);
-      if (missing.length) {
-        items.push({
-          kind: 'feedback',
-          classCode: cls.classCode,
-          className: cls.className,
-          session: cls.curriculumCurrentSession,
-          students: missing,
-        });
-      }
-    }
-
-    if (FEATURE_PROGRESS_REPORTS_ENABLED && cls.curriculumPhase === 'final') {
-      const missing = studentsMissingReport(classStudents);
-      if (missing.length) {
-        items.push({
-          kind: 'report',
-          classCode: cls.classCode,
-          className: cls.className,
-          students: missing,
-        });
-      }
-    }
-  }
-  return items;
-}
-
-export async function buildMissingSubmissionItems(activeClasses, students, loadFeedbacks) {
-  const items = [];
-  for (const cls of activeClasses) {
-    const classStudents = students.filter((s) => s.active && s.classCode === cls.classCode);
-    if (!classStudents.length) continue;
-
-    if (
-      FEATURE_KNOWLEDGE_FEEDBACK_ENABLED
-      && cls.curriculumPhase === 'learning'
-      && Number(cls.curriculumCurrentSession) > 0
-    ) {
-      const feedbacks = await loadFeedbacks(cls.classCode);
-      const missing = studentsMissingFeedback(classStudents, feedbacks, cls.curriculumCurrentSession);
-      if (missing.length) {
-        items.push({
-          kind: 'feedback',
-          classCode: cls.classCode,
-          className: cls.className,
-          session: cls.curriculumCurrentSession,
-          students: missing,
-        });
-      }
-    }
 
     if (FEATURE_PROGRESS_REPORTS_ENABLED && cls.curriculumPhase === 'final') {
       const missing = studentsMissingReport(classStudents);

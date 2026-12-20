@@ -25,8 +25,6 @@
     "migrate:lessons:presentation:apply": "node scripts/migrate-lesson-presentation.js --apply",
     "migrate:lessons:presentation:rollback": "node scripts/migrate-lesson-presentation.js --rollback",
     "migrate:lessons:presentation:rollback:apply": "node scripts/migrate-lesson-presentation.js --rollback --apply",
-    "migrate:feedback-index": "node scripts/migrate-student-feedback-index.js",
-    "migrate:feedback-index:dry": "node scripts/migrate-student-feedback-index.js --dry-run",
     "audit:curriculum": "node scripts/audit-curriculum-collections.js",
     "audit:security": "npm run audit:security:full",
     "audit:security:full": "npm audit",

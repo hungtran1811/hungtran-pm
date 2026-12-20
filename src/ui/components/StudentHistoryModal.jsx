@@ -7,33 +7,24 @@ import { StudentTextBlock } from './StudentTextBlock.jsx';
 import { CodeSubmissionsPanel } from './CodeSubmissionsPanel.jsx';
 import { ProjectLinksReadonly } from '../../pages/student/ProjectProductLinks.jsx';
 import { useToast } from './Toast.jsx';
-import { STAGE_TONES, STATUS_TONES, UNDERSTANDING_LEVELS } from '../../constants/index.js';
+import { STAGE_TONES, STATUS_TONES } from '../../constants/index.js';
 import { listReportsByStudent } from '../../services/reports.service.js';
-import { listKnowledgeReportsByStudent } from '../../services/knowledgeReports.service.js';
 import { listCodeSubmissionsByStudent } from '../../services/codeSubmissions.service.js';
 import { formatDateTime, getErrorMessage } from '../../lib/firestore.js';
 import { formatLessonKey } from '../../lib/submissionFileName.js';
 import {
   FEATURE_CODE_UPLOAD_ENABLED,
-  FEATURE_KNOWLEDGE_FEEDBACK_ENABLED,
   FEATURE_PROGRESS_REPORTS_ENABLED,
 } from '../../config/features.js';
 
-const UNDERSTANDING_LABELS = UNDERSTANDING_LEVELS.reduce((acc, item) => {
-  acc[item.value] = item.label;
-  return acc;
-}, {});
-
-export function StudentHistoryModal({ student, onClose, feedbackOnly = false }) {
+export function StudentHistoryModal({ student, onClose }) {
   const toast = useToast();
   const [loading, setLoading] = useState(true);
   const [reports, setReports] = useState([]);
-  const [feedbacks, setFeedbacks] = useState([]);
   const [codeSubmissions, setCodeSubmissions] = useState([]);
 
-  const loadFeedback = FEATURE_KNOWLEDGE_FEEDBACK_ENABLED;
-  const loadReports = FEATURE_PROGRESS_REPORTS_ENABLED && !feedbackOnly;
-  const loadCode = FEATURE_CODE_UPLOAD_ENABLED && !feedbackOnly;
+  const loadReports = FEATURE_PROGRESS_REPORTS_ENABLED;
+  const loadCode = FEATURE_CODE_UPLOAD_ENABLED;
 
   useEffect(() => {
     let cancelled = false;
@@ -41,14 +32,12 @@ export function StudentHistoryModal({ student, onClose, feedbackOnly = false }) 
       setLoading(true);
       try {
         const classCode = student.classId || student.classCode;
-        const [f, r, code] = await Promise.all([
-          loadFeedback ? listKnowledgeReportsByStudent(student.id) : Promise.resolve([]),
+        const [r, code] = await Promise.all([
           loadReports ? listReportsByStudent(student.id) : Promise.resolve([]),
           loadCode ? listCodeSubmissionsByStudent(classCode, student.id) : Promise.resolve([]),
         ]);
         if (!cancelled) {
           setReports(r);
-          setFeedbacks(f);
           setCodeSubmissions(code);
         }
       } catch (error) {
@@ -61,20 +50,20 @@ export function StudentHistoryModal({ student, onClose, feedbackOnly = false }) 
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [student.id, student.classId, student.classCode, loadFeedback, loadReports, loadCode]);
+  }, [student.id, student.classId, student.classCode, loadReports, loadCode]);
 
   const classReports = useMemo(() => {
     const code = student.classId || student.classCode;
     return reports.filter((row) => !code || row.classId === code || row.classCode === code);
   }, [reports, student.classId, student.classCode]);
 
-  const timeline = useMemo(() => {
-    const items = [
-      ...classReports.map((r) => ({ kind: 'report', at: r.submittedAt, data: r })),
-      ...feedbacks.map((f) => ({ kind: 'feedback', at: f.submittedAt, data: f })),
-    ];
-    return items.sort((a, b) => (b.at?.getTime?.() ?? 0) - (a.at?.getTime?.() ?? 0));
-  }, [classReports, feedbacks]);
+  const timeline = useMemo(
+    () =>
+      [...classReports].sort(
+        (a, b) => (b.submittedAt?.getTime?.() ?? 0) - (a.submittedAt?.getTime?.() ?? 0),
+      ),
+    [classReports],
+  );
 
   const latestReport = useMemo(() => {
     if (!classReports.length) return null;
@@ -92,47 +81,44 @@ export function StudentHistoryModal({ student, onClose, feedbackOnly = false }) 
   const classCode = student.classId || student.classCode;
   const showProgressStats = loadReports;
   const showCodeStats = loadCode;
-  const showFeedbackStats = loadFeedback;
-  const statCols = [showProgressStats, showProgressStats, showCodeStats, showFeedbackStats].filter(Boolean).length;
+  const statCols = [showProgressStats, showProgressStats, showCodeStats].filter(Boolean).length;
 
   return (
     <Modal
       open
       onClose={onClose}
-      title={feedbackOnly ? `Phản hồi · ${student.fullName}` : `Hồ sơ · ${student.fullName}`}
+      title={`Hồ sơ · ${student.fullName}`}
       size="xl"
     >
       <div className="space-y-4">
-        {!feedbackOnly ? (
-          <section className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Hồ sơ</p>
-            <div className="mt-1 flex flex-wrap items-center gap-2">
-              <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">{student.fullName}</h3>
-            </div>
-            <p className="text-sm text-slate-500">{classCode}</p>
-            <p className="mt-3 text-sm font-medium text-slate-800 dark:text-slate-100">
-              {student.projectName || 'Chưa có dự án'}
+        <section className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Hồ sơ</p>
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">{student.fullName}</h3>
+          </div>
+          <p className="text-sm text-slate-500">{classCode}</p>
+          <p className="mt-3 text-sm font-medium text-slate-800 dark:text-slate-100">
+            {student.projectName || 'Chưa có dự án'}
+          </p>
+          <p className="text-sm text-slate-500">
+            {student.currentStage || 'Chưa có giai đoạn'} · {student.currentProgressPercent ?? 0}%
+          </p>
+          <div className="mt-3">
+            <ProjectLinksReadonly
+              githubUrl={student.projectGithubUrl}
+              canvaUrl={student.projectCanvaUrl}
+              slidesUrl={student.projectSlidesUrl}
+              otherUrl={student.projectOtherUrl}
+            />
+          </div>
+          {latestReport ? (
+            <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">
+              Báo cáo mới nhất · {formatLessonKey(latestReport.lessonKey)} · {formatDateTime(latestReport.submittedAt)}
             </p>
-            <p className="text-sm text-slate-500">
-              {student.currentStage || 'Chưa có giai đoạn'} · {student.currentProgressPercent ?? 0}%
-            </p>
-            <div className="mt-3">
-              <ProjectLinksReadonly
-                githubUrl={student.projectGithubUrl}
-                canvaUrl={student.projectCanvaUrl}
-                slidesUrl={student.projectSlidesUrl}
-                otherUrl={student.projectOtherUrl}
-              />
-            </div>
-            {latestReport ? (
-              <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">
-                Báo cáo mới nhất · {formatLessonKey(latestReport.lessonKey)} · {formatDateTime(latestReport.submittedAt)}
-              </p>
-            ) : (
-              <p className="mt-3 text-sm text-slate-500">Chưa có báo cáo trong lớp này.</p>
-            )}
-          </section>
-        ) : null}
+          ) : (
+            <p className="mt-3 text-sm text-slate-500">Chưa có báo cáo trong lớp này.</p>
+          )}
+        </section>
         {statCols > 0 && (
           <div
             className={`grid gap-3 ${
@@ -159,17 +145,10 @@ export function StudentHistoryModal({ student, onClose, feedbackOnly = false }) 
                 <p className="text-lg font-bold text-slate-800 dark:text-slate-100">{codeFileCount}</p>
               </div>
             )}
-            {showFeedbackStats && (
-              <div className="rounded-xl bg-slate-50 p-3 text-center dark:bg-slate-800/50">
-                <p className="text-xs text-slate-500">Phản hồi buổi học</p>
-                <p className="text-lg font-bold text-slate-800 dark:text-slate-100">{feedbacks.length}</p>
-              </div>
-            )}
           </div>
         )}
 
-        {!feedbackOnly &&
-          (student.projectGithubUrl || student.projectCanvaUrl || student.projectSlidesUrl || student.projectOtherUrl) && (
+        {(student.projectGithubUrl || student.projectCanvaUrl || student.projectSlidesUrl || student.projectOtherUrl) && (
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/50">
             <p className="mb-2 text-xs font-medium text-slate-500">Liên kết sản phẩm</p>
             <ProjectLinksReadonly
@@ -196,25 +175,17 @@ export function StudentHistoryModal({ student, onClose, feedbackOnly = false }) 
         ) : timeline.length === 0 ? (
           <EmptyState
             title="Chưa có hoạt động"
-            description={
-              !loadReports && !loadFeedback
-                ? 'Lịch sử báo cáo / phản hồi đang tắt.'
-                : undefined
-            }
+            description={!loadReports ? 'Lịch sử báo cáo đang tắt.' : undefined}
           />
         ) : (
           <div className="space-y-3">
-            {timeline.map((item, i) =>
-              item.kind === 'report' ? (
-                <TimelineReport
-                  key={`r-${i}`}
-                  report={item.data}
-                  isLatest={item.data.id === latestReportId}
-                />
-              ) : (
-                <TimelineFeedback key={`f-${i}`} feedback={item.data} />
-              ),
-            )}
+            {timeline.map((report, i) => (
+              <TimelineReport
+                key={`r-${i}`}
+                report={report}
+                isLatest={report.id === latestReportId}
+              />
+            ))}
           </div>
         )}
       </div>
@@ -247,20 +218,6 @@ function TimelineReport({ report, isLatest }) {
           <StudentTextBlock label="Khó khăn">{report.difficulties}</StudentTextBlock>
         </div>
       ) : null}
-    </div>
-  );
-}
-
-function TimelineFeedback({ feedback }) {
-  return (
-    <div className="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
-      <div className="mb-2 flex flex-wrap items-center gap-2">
-        <Badge tone="amber">Phản hồi buổi {feedback.sessionNumber}</Badge>
-        <span className="text-xs text-slate-400">{formatDateTime(feedback.submittedAt)}</span>
-      </div>
-      <p className="text-sm text-slate-700 dark:text-slate-200">
-        Mức hiểu: {UNDERSTANDING_LABELS[feedback.understandingLevel] || feedback.understandingLevel}
-      </p>
     </div>
   );
 }

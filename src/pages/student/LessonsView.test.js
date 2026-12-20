@@ -13,11 +13,6 @@ vi.mock('../../services/curriculum.service.js', () => ({
   getProgramLesson: vi.fn(async () => null),
 }));
 
-vi.mock('../../services/knowledgeReports.service.js', () => ({
-  subscribeFeedbackReceipt: vi.fn(() => () => {}),
-  submitKnowledgeReport: vi.fn(async () => {}),
-}));
-
 let container;
 let root;
 
@@ -460,5 +455,14 @@ describe('LessonsView auto-open resume', () => {
     expect(onExitReader).toHaveBeenCalledTimes(1);
     expect(findButton('Về buổi hiện tại')).toBeUndefined();
     expect(container.querySelector('h1')?.textContent).toContain('CSS cơ bản');
+  });
+
+  it('does not render a lesson feedback form in the reader', async () => {
+    await renderLessonsView({ autoOpenResume: true, hideLessonList: true, showBack: false });
+
+    expect(container.querySelector('h1')?.textContent).toContain('CSS cơ bản');
+    expect(container.textContent).not.toContain('Phản hồi buổi học');
+    expect(findButton('Gửi phản hồi')).toBeUndefined();
+    expect(container.querySelector('form')).toBeNull();
   });
 });

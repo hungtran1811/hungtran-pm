@@ -30,21 +30,21 @@ Admin → Cài đặt → **Kiểm tra Drive** để xác nhận cấu hình (kh
 - **Phase học:** redirect `/learn`, mở thẳng bài resume/buổi hiện tại; không thấy lưới danh sách buổi mặc định; tab Bài giảng + Bài tập (không còn ôn tập/quiz).
 - **Phase final/project:** redirect `/project` — form đề xuất hoặc báo cáo; navbar **Dự án | Bài giảng** (desktop) và bottom nav (mobile) chuyển trang đúng.
 - **`/lessons`:** xem lại bài giảng; nút quay về **Dự án** hoạt động.
-- Phản hồi buổi học: chỉ test nếu `FEATURE_KNOWLEDGE_FEEDBACK_ENABLED = true` (hiện tắt UI).
+- Trình đọc bài **không** có form «Phản hồi buổi học» (đã gỡ ở V0.3); cổng HS không có banner Showdown.
 - Với lớp final/project: gửi tên dự án, admin duyệt; tab **Báo cáo & nộp** — chọn buổi chung, viết báo cáo rồi upload file (bổ sung dự án nằm dưới bước upload).
 - **Nộp bài Drive** (khi `FEATURE_DRIVE_SUBMISSION_ENABLED` và đã set env Netlify): `/c/{classCode}/submit` hoặc bước 2 trong **Báo cáo & nộp** — chọn buổi, file hợp lệ có progress, file lên Drive, Firestore `submissions` có metadata; file `.exe` / lớp đóng / quá 150MB bị từ chối; mobile 375px + Retry. HS thấy buổi đã nộp + giờ + tên file, **không** tải file. Lớp cuối khóa (project): đủ = báo cáo + file cùng buổi. Lớp đang học: chỉ nộp file. Admin `/admin/reports`: lớp cuối khóa hiện báo cáo + file; lớp đang học chỉ file nộp. Chi tiết: `docs/student-submission.md`.
 
 ## Reports
 
 - Admin mở `Báo cáo học sinh`, lọc lớp/buổi, copy báo cáo.
-- Admin reset phản hồi một học sinh và xác nhận học sinh gửi lại được (khi bật lại feedback).
-- Admin mở `Thống kê`, kiểm tra chart không trắng và bộ lọc lớp hoạt động.
+- Không có tab «Phản hồi buổi học»; `/admin/feedback` chuyển sang `/admin/reports?tab=progress`.
+- Admin mở `Thống kê`, kiểm tra chart không trắng và bộ lọc lớp hoạt động; không có cột/thẻ «Hiểu bài TB» ở Thống kê và Lớp học.
 
 ## Mini Game
 
 - Điểm danh học sinh có mặt trong `Mini game`.
 - Quay tên/đoán số/lật bài/hộp bí ẩn dùng đúng danh sách có mặt.
-- Showdown: tạo phòng, mở lobby, học sinh join qua banner/link, nộp câu trả lời, admin chấm/reveal/next (khi bật flag).
+- Không có thẻ Coding Showdown; `/present/:sessionId` (màn chiếu Showdown cũ) về trang 404, không đọc dữ liệu Showdown.
 - Spy: tạo phòng, mở lobby, học sinh join, start game, vote, reveal, finish/restart.
 
 ## Production Readiness

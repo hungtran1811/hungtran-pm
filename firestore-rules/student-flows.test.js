@@ -297,7 +297,7 @@ describe('student-facing Firestore rules', () => {
     await assertFails(db.doc(`quizQuestionBanks/${PROGRAM_ID}__${LESSON_ID}`).get());
   });
 
-  it('allows the feedback report, receipt, summary, and index batch shape', async () => {
+  it('denies the retired feedback report, receipt, summary, and index batch', async () => {
     const db = publicDb();
     const feedbackId = `${CLASS_CODE}__${STUDENT_ID}__${LESSON_ID}`;
     const base = feedbackBase();
@@ -336,7 +336,7 @@ describe('student-facing Firestore rules', () => {
       { merge: true },
     );
 
-    await assertSucceeds(batch.commit());
+    await assertFails(batch.commit());
   });
 
   it('allows a complete four-field project proposal in an active project class', async () => {

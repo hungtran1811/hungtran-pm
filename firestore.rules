@@ -155,16 +155,7 @@ service cloud.firestore {
         );
     }
 
-    function isKnowledgeFeedbackId(feedbackId, data) {
-      return feedbackId is string
-        && data.feedbackId == feedbackId
-        && data.classCode is string
-        && data.studentId is string
-        && data.lessonId is string
-        && feedbackId == data.classCode + '__' + data.studentId + '__' + data.lessonId;
-    }
-
-    function isOpenKnowledgeFeedbackTarget(data) {
+    function isOpenLearningActivityTarget(data) {
       return data.curriculumProgramId is string
         && data.curriculumProgramId.size() > 0
         && isActiveProgram(data.curriculumProgramId)
@@ -184,56 +175,10 @@ service cloud.firestore {
         );
     }
 
-    function knowledgeReportAfter(feedbackId) {
-      return getAfter(/databases/$(database)/documents/knowledgeReports/$(feedbackId));
-    }
-
-    function hasMatchingKnowledgeReportAfter(feedbackId, data) {
-      return knowledgeReportAfter(feedbackId).data != null
-        && knowledgeReportAfter(feedbackId).data.feedbackId == data.feedbackId
-        && knowledgeReportAfter(feedbackId).data.classCode == data.classCode
-        && knowledgeReportAfter(feedbackId).data.studentId == data.studentId
-        && knowledgeReportAfter(feedbackId).data.submittedAt == data.submittedAt;
-    }
-
-    function isValidPublicKnowledgeReportCreate(reportId) {
-      return isKnowledgeFeedbackId(reportId, request.resource.data)
-        && isOpenClass(request.resource.data.classCode)
-        && isActiveStudentInClass(request.resource.data.studentId, request.resource.data.classCode)
-        && studentDoc(request.resource.data.studentId).data.fullName == request.resource.data.studentName
-        && isOpenKnowledgeFeedbackTarget(request.resource.data)
-        && request.resource.data.understoodTopics is string
-        && request.resource.data.understoodTopics.size() >= 5
-        && request.resource.data.unclearTopics is string
-        && request.resource.data.unclearTopics.size() >= 5
-        && request.resource.data.understandingLevel is number
-        && request.resource.data.understandingLevel >= 1
-        && request.resource.data.understandingLevel <= 5
-        && request.resource.data.submittedAt == request.time
-        && request.resource.data.createdAt == request.time;
-    }
-
-    function isReadablePublicKnowledgeReportReceipt(receiptId, data) {
-      return data != null
-        && isKnowledgeFeedbackId(receiptId, data)
-        && isOpenClass(data.classCode)
-        && isActiveStudentInClass(data.studentId, data.classCode)
-    }
-
-    function isKnowledgeReceiptIdShape(receiptId) {
-      return receiptId is string
-        && receiptId.size() > 0
-        && receiptId.matches('^.+__.+__.+$');
-    }
-
-    function isValidPublicKnowledgeReportReceiptCreate(receiptId) {
-      return isKnowledgeFeedbackId(receiptId, request.resource.data)
-        && isOpenClass(request.resource.data.classCode)
-        && isActiveStudentInClass(request.resource.data.studentId, request.resource.data.classCode)
-        && isOpenKnowledgeFeedbackTarget(request.resource.data)
-        && request.resource.data.submittedAt == request.time
-        && request.resource.data.createdAt == request.time
-        && hasMatchingKnowledgeReportAfter(receiptId, request.resource.data);
+    function isLessonActivityIdShape(docId) {
+      return docId is string
+        && docId.size() > 0
+        && docId.matches('^.+__.+__.+$');
     }
 
     function isQuizAttemptId(attemptId, data) {
@@ -409,7 +354,7 @@ service cloud.firestore {
     }
 
     function isOpenQuizTarget(data) {
-      return isOpenKnowledgeFeedbackTarget(data)
+      return isOpenLearningActivityTarget(data)
         && isQuizEnabledForLesson(data);
     }
 
@@ -422,7 +367,7 @@ service cloud.firestore {
     }
 
     function isOpenPracticeTarget(data) {
-      return isOpenKnowledgeFeedbackTarget(data)
+      return isOpenLearningActivityTarget(data)
         && isPracticeEnabledForLesson(data);
     }
 
@@ -662,38 +607,6 @@ service cloud.firestore {
         && memberCanRead(data.studentId, reportClassCode(data));
     }
 
-    function isKnowledgeSummaryId(summaryId, data) {
-      return summaryId is string
-        && data.feedbackId == summaryId
-        && data.classCode is string
-        && data.studentId is string
-        && data.lessonId is string
-        && summaryId == data.classCode + '__' + data.studentId + '__' + data.lessonId;
-    }
-
-    function isReadableKnowledgeSummary(summaryId, data) {
-      return data != null
-        && isKnowledgeSummaryId(summaryId, data)
-        && isOpenClass(data.classCode)
-        && isActiveStudentInClass(data.studentId, data.classCode)
-    }
-
-    function isValidPublicKnowledgeSummaryCreate(summaryId) {
-      return isKnowledgeSummaryId(summaryId, request.resource.data)
-        && isOpenClass(request.resource.data.classCode)
-        && isActiveStudentInClass(request.resource.data.studentId, request.resource.data.classCode)
-        && isOpenKnowledgeFeedbackTarget(request.resource.data)
-        && request.resource.data.understoodTopics is string
-        && request.resource.data.understoodTopics.size() >= 5
-        && request.resource.data.unclearTopics is string
-        && request.resource.data.unclearTopics.size() >= 5
-        && request.resource.data.understandingLevel is number
-        && request.resource.data.understandingLevel >= 1
-        && request.resource.data.understandingLevel <= 5
-        && request.resource.data.supportRequest is string
-        && request.resource.data.submittedAt == request.time;
-    }
-
     function isValidPublicProjectLinksUpdate(studentId) {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'projectGithubUrl', 'projectCanvaUrl', 'projectSlidesUrl', 'projectOtherUrl', 'updatedAt'
@@ -835,39 +748,6 @@ service cloud.firestore {
       }
     }
 
-    function isStudentFeedbackIndexId(indexId) {
-      return indexId is string
-        && indexId.size() > 0
-        && indexId.matches('^.+__.+$');
-    }
-
-    function isReadableStudentFeedbackIndex(indexId, data) {
-      return data != null
-        && data.classCode is string
-        && data.studentId is string
-        && indexId == data.classCode + '__' + data.studentId
-        && isOpenClass(data.classCode)
-        && isActiveStudentInClass(data.studentId, data.classCode);
-    }
-
-    function isValidStudentFeedbackIndexWrite(indexId) {
-      return isStudentFeedbackIndexId(indexId)
-        && request.resource.data.classCode is string
-        && request.resource.data.studentId is string
-        && indexId == request.resource.data.classCode + '__' + request.resource.data.studentId
-        && isOpenClass(request.resource.data.classCode)
-        && isActiveStudentInClass(request.resource.data.studentId, request.resource.data.classCode)
-        && request.resource.data.lessonIds is list;
-    }
-
-    match /studentFeedbackIndex/{indexId} {
-      allow get: if isAdmin()
-        || isReadableStudentFeedbackIndex(indexId, resource.data);
-      allow list: if isAdmin();
-      allow create, update: if isAdmin() || isValidStudentFeedbackIndexWrite(indexId);
-      allow delete: if isAdmin();
-    }
-
     match /students/{studentId} {
       allow get: if isAdmin() || resource.data.active == true;
       allow list: if isAdmin() || (
@@ -921,25 +801,21 @@ service cloud.firestore {
       }
     }
 
-    match /knowledgeReportStudentSummaries/{summaryId} {
-      allow get: if isAdmin() || isReadableKnowledgeSummary(summaryId, resource.data);
-      allow list: if isAdmin() || isReadableKnowledgeSummary(summaryId, resource.data);
-      allow create: if isAdmin() || isValidPublicKnowledgeSummaryCreate(summaryId);
-      allow update, delete: if isAdmin();
-    }
-
+    // Retired Knowledge Feedback data: kept for history, readable and writable by Admin only.
     match /knowledgeReports/{reportId} {
-      allow read: if isAdmin();
-      allow create: if isAdmin() || isValidPublicKnowledgeReportCreate(reportId);
-      allow update, delete: if isAdmin();
+      allow read, write: if isAdmin();
     }
 
     match /knowledgeReportReceipts/{receiptId} {
-      allow get: if isAdmin()
-        || (isKnowledgeReceiptIdShape(receiptId) && isReadablePublicKnowledgeReportReceipt(receiptId, resource.data));
-      allow list: if isAdmin();
-      allow create: if isAdmin() || isValidPublicKnowledgeReportReceiptCreate(receiptId);
-      allow update, delete: if isAdmin();
+      allow read, write: if isAdmin();
+    }
+
+    match /knowledgeReportStudentSummaries/{summaryId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /studentFeedbackIndex/{indexId} {
+      allow read, write: if isAdmin();
     }
 
     match /curriculumPrograms/{programId}/quizConfigs/{quizId} {
@@ -966,7 +842,7 @@ service cloud.firestore {
     }
     match /quizAttemptReceipts/{receiptId} {
       allow get: if isAdmin()
-        || (isKnowledgeReceiptIdShape(receiptId) && isReadableQuizAttemptReceipt(receiptId, resource.data));
+        || (isLessonActivityIdShape(receiptId) && isReadableQuizAttemptReceipt(receiptId, resource.data));
       allow list: if isAdmin();
       allow create: if isAdmin() || isValidPublicQuizAttemptReceiptCreate(receiptId);
       allow update, delete: if isAdmin();
@@ -984,7 +860,7 @@ service cloud.firestore {
     }
     match /studentQuizLatest/{latestId} {
       allow get: if isAdmin()
-        || (isKnowledgeReceiptIdShape(latestId) && isReadableQuizLatest(latestId, resource.data));
+        || (isLessonActivityIdShape(latestId) && isReadableQuizLatest(latestId, resource.data));
       allow list: if isAdmin();
       allow create, update: if isAdmin() || isValidPublicQuizLatestWrite(latestId);
       allow delete: if isAdmin();
@@ -1000,7 +876,7 @@ service cloud.firestore {
     }
     match /practiceQuizSubmissions/{submissionId} {
       allow get: if isAdmin()
-        || (isKnowledgeReceiptIdShape(submissionId) && isPracticeSubmissionId(submissionId, resource.data)
+        || (isLessonActivityIdShape(submissionId) && isPracticeSubmissionId(submissionId, resource.data)
           && isOpenClass(resource.data.classCode)
           && isActiveStudentInClass(resource.data.studentId, resource.data.classCode));
       allow list: if isAdmin();
@@ -1008,115 +884,12 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    function showdownSessionDoc(sessionId) {
-      return get(/databases/$(database)/documents/showdownSessions/$(sessionId));
-    }
-
-    function isReadableShowdownSession(sessionId) {
-      return exists(/databases/$(database)/documents/showdownSessions/$(sessionId))
-        && isOpenClass(showdownSessionDoc(sessionId).data.classCode);
-    }
-
-    function isShowdownJoinableStatus(status) {
-      return status == 'lobby' || status == 'playing' || status == 'reveal';
-    }
-
-    function isShowdownSessionPlaying(sessionId) {
-      return showdownSessionDoc(sessionId).data.status == 'playing';
-    }
-
-    function isValidShowdownRound(round) {
-      return round == 'startup' || round == 'obstacle' || round == 'finish';
-    }
-
-    function isShowdownResponseId(responseId, data) {
-      return responseId is string
-        && data.studentId is string
-        && isValidShowdownRound(data.round)
-        && data.questionIndex is int
-        && data.questionIndex >= 0
-        && responseId == data.studentId + '__' + data.round + '__' + string(data.questionIndex);
-    }
-
-    function isValidShowdownParticipantCreate(sessionId, studentId) {
-      return isReadableShowdownSession(sessionId)
-        && isShowdownJoinableStatus(showdownSessionDoc(sessionId).data.status)
-        && request.resource.data.keys().hasOnly([
-          'studentName', 'joinedAt', 'totalScore', 'lastActiveAt'
-        ])
-        && request.resource.data.studentName is string
-        && request.resource.data.studentName.size() > 0
-        && studentDoc(studentId).data.fullName == request.resource.data.studentName
-        && isActiveStudentInClass(studentId, showdownSessionDoc(sessionId).data.classCode)
-        && request.resource.data.totalScore == 0;
-    }
-
-    function isValidShowdownResponseCreate(sessionId, responseId) {
-      return isShowdownSessionPlaying(sessionId)
-        && showdownSessionDoc(sessionId).data.roundMode != 'oral'
-        && isOpenClass(showdownSessionDoc(sessionId).data.classCode)
-        && isActiveStudentInClass(request.resource.data.studentId, showdownSessionDoc(sessionId).data.classCode)
-        && studentDoc(request.resource.data.studentId).data.fullName == request.resource.data.studentName
-        && isShowdownResponseId(responseId, request.resource.data)
-        && request.resource.data.round == showdownSessionDoc(sessionId).data.currentRound
-        && request.resource.data.questionIndex == showdownSessionDoc(sessionId).data.questionIndex
-        && request.resource.data.questionId is string
-        && request.resource.data.questionId.size() > 0
-        && (
-          (
-            request.resource.data.selectedOption is int
-            && request.resource.data.selectedOption >= 0
-            && request.resource.data.selectedOption <= 3
-          )
-          || (
-            request.resource.data.textAnswer is string
-            && request.resource.data.textAnswer.size() > 0
-          )
-        )
-        && request.resource.data.isCorrect == null
-        && request.resource.data.pointsEarned == 0
-        && request.resource.data.responseMs is int
-        && request.resource.data.responseMs >= 0
-        && request.resource.data.answeredAt == request.time
-        && (
-          request.resource.data.round != 'finish'
-          || (
-            showdownSessionDoc(sessionId).data.activeStudentId == request.resource.data.studentId
-            && request.resource.data.finishChoice is int
-            && (
-              request.resource.data.finishChoice == 10
-              || request.resource.data.finishChoice == 20
-              || request.resource.data.finishChoice == 30
-            )
-          )
-        )
-        && (
-          request.resource.data.round == 'finish'
-          || request.resource.data.finishChoice == null
-        );
-    }
-
-    function isShowdownResponseReadable(sessionId) {
-      return showdownSessionDoc(sessionId).data.status == 'reveal'
-        || showdownSessionDoc(sessionId).data.status == 'finished';
-    }
-
+    // Retired Coding Showdown data: kept for history, readable and writable by Admin only.
     match /showdownSessions/{sessionId} {
-      allow read: if isAdmin() || isReadableShowdownSession(sessionId);
-      allow create, update, delete: if isAdmin();
+      allow read, write: if isAdmin();
 
-      match /participants/{studentId} {
-        allow read: if isAdmin() || isReadableShowdownSession(sessionId);
-        allow create: if isAdmin() || isValidShowdownParticipantCreate(sessionId, studentId);
-        allow update, delete: if isAdmin();
-      }
-
-      match /responses/{responseId} {
-        allow get: if isAdmin()
-          || (isReadableShowdownSession(sessionId) && isShowdownResponseReadable(sessionId));
-        allow list: if isAdmin();
-        allow create: if isAdmin() || isValidShowdownResponseCreate(sessionId, responseId);
-        allow update, delete: if isAdmin();
+      match /{document=**} {
+        allow read, write: if isAdmin();
       }
     }
 
