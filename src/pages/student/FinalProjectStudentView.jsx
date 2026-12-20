@@ -7,38 +7,28 @@ import { DriveSubmitPage } from './DriveSubmitPage.jsx';
 import { ProjectProductLinks } from './ProjectProductLinks.jsx';
 import { Badge } from '../../ui/components/Badge.jsx';
 import { Field, Select } from '../../ui/components/Field.jsx';
-import { ProjectSummaryDisclosure } from '../../ui/components/ProjectSummaryDisclosure.jsx';
 import { FEATURE_DRIVE_SUBMISSION_ENABLED } from '../../config/features.js';
-import { isProjectNameApproved } from '../../lib/classFinalMode.js';
-import { STAGES, STAGE_TONES } from '../../constants/index.js';
+import { isStudentProjectApproved } from '../../lib/studentPortalDto.js';
 import { buildStudentLessonOptions, defaultLessonKey } from '../../lib/submissionLessons.js';
+
+const EMPTY_LINKS = { githubUrl: '', canvaUrl: '', slidesUrl: '', otherUrl: '' };
 
 const FINAL_PROJECT_TABS = [
   { id: 'work', label: 'Báo cáo & nộp', icon: ClipboardList },
   { id: 'guide', label: 'Hướng dẫn', icon: CircleHelp },
 ];
 
-export function FinalProjectStudentView({ classDoc, program, student, onUpdateStudent }) {
+export function FinalProjectStudentView({ classDoc, program, student }) {
   const submitPanelRef = useRef(null);
   const [activeTab, setActiveTab] = useState('work');
   const [guideSection, setGuideSection] = useState(GUIDE_SECTIONS.overview);
   const lessonOptions = useMemo(() => buildStudentLessonOptions(classDoc, program), [classDoc, program]);
   const [workspaceLessonKey, setWorkspaceLessonKey] = useState(() => defaultLessonKey(classDoc, program));
-  const [links, setLinks] = useState({
-    githubUrl: student?.projectGithubUrl || '',
-    canvaUrl: student?.projectCanvaUrl || '',
-    slidesUrl: student?.projectSlidesUrl || '',
-    otherUrl: student?.projectOtherUrl || '',
-  });
+  const [links, setLinks] = useState(EMPTY_LINKS);
 
   useEffect(() => {
-    setLinks({
-      githubUrl: student?.projectGithubUrl || '',
-      canvaUrl: student?.projectCanvaUrl || '',
-      slidesUrl: student?.projectSlidesUrl || '',
-      otherUrl: student?.projectOtherUrl || '',
-    });
-  }, [student?.id, student?.projectGithubUrl, student?.projectCanvaUrl, student?.projectSlidesUrl, student?.projectOtherUrl]);
+    setLinks(EMPTY_LINKS);
+  }, [student?.id]);
 
   useEffect(() => {
     setWorkspaceLessonKey((prev) => {
@@ -47,12 +37,7 @@ export function FinalProjectStudentView({ classDoc, program, student, onUpdateSt
     });
   }, [lessonOptions, classDoc, program]);
 
-  const currentStage =
-    student?.currentStage && STAGES.includes(student.currentStage)
-      ? student.currentStage
-      : STAGES[0];
-  const nameApproved = isProjectNameApproved(student);
-  const progressPercent = Number(student?.currentProgressPercent) || 0;
+  const nameApproved = isStudentProjectApproved(student);
 
   const openGuide = (section = GUIDE_SECTIONS.overview) => {
     setGuideSection(section);
@@ -66,28 +51,16 @@ export function FinalProjectStudentView({ classDoc, program, student, onUpdateSt
   return (
     <div className="space-y-4">
       <div className="rounded-2xl border border-brand-200 bg-gradient-to-r from-brand-50 to-white px-4 py-4 dark:border-brand-500/30 dark:from-brand-500/10 dark:to-slate-900 sm:px-5">
-        <div className="flex items-start justify-between gap-3">
-          <p className="text-xs font-semibold uppercase tracking-wider text-brand-600 dark:text-brand-400">
-            Dự án của em
-          </p>
+        <p className="text-xs font-semibold uppercase tracking-wider text-brand-600 dark:text-brand-400">
+          Dự án của em
+        </p>
+        <div className="mt-2">
           {nameApproved ? (
-            <span className="text-xl font-bold tabular-nums text-brand-600 dark:text-brand-300">
-              {progressPercent}%
-            </span>
-          ) : null}
-        </div>
-        {!nameApproved ? (
-          <div className="mt-2">
+            <Badge tone="green">Đề xuất đã được duyệt</Badge>
+          ) : (
             <Badge tone="amber">Chưa có tên dự án được duyệt</Badge>
-          </div>
-        ) : null}
-        {nameApproved ? (
-          <ProjectSummaryDisclosure student={{ ...student, currentStage }} className="mt-2" />
-        ) : (
-          <div className="mt-2">
-            <Badge tone={STAGE_TONES[currentStage] || 'slate'}>{currentStage}</Badge>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       <article className="card overflow-hidden">
@@ -144,7 +117,6 @@ export function FinalProjectStudentView({ classDoc, program, student, onUpdateSt
                     classDoc={classDoc}
                     program={program}
                     student={student}
-                    onUpdateStudent={onUpdateStudent}
                     onOpenGuide={openGuide}
                     embedded
                     hideLessonSelect
@@ -196,8 +168,8 @@ export function FinalProjectStudentView({ classDoc, program, student, onUpdateSt
               </div>
 
               <ProgressReportHistory
+                classCode={classDoc?.classCode}
                 studentId={student.id}
-                latestReportId={student.latestReportId}
                 since={classDoc?.currentCourseStartedAt}
                 embedded
               />

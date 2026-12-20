@@ -10,7 +10,7 @@ import {
   validateCodeSubmissionFile,
 } from '../../lib/codeSubmissionLimits.js';
 import { getErrorMessage } from '../../lib/firestore.js';
-import { isProjectNameApproved } from '../../lib/classFinalMode.js';
+import { isStudentProjectApproved } from '../../lib/studentPortalDto.js';
 import { downloadCodeSubmissionFile } from '../../lib/codeSubmissionDownload.js';
 import { sessionNumbersUpToCurrent } from '../../lib/sessionScope.js';
 import {
@@ -79,7 +79,7 @@ export function SessionCodeUpload({ classDoc, student, compact = false }) {
       toast.error('Lớp chưa vào giai đoạn sản phẩm cuối khóa — chưa thể nộp file.');
       return;
     }
-    if (!isProjectNameApproved(student)) {
+    if (!isStudentProjectApproved(student)) {
       toast.error('Tên dự án chưa được duyệt — chưa thể nộp file code.');
       return;
     }

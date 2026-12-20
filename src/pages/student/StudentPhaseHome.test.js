@@ -18,6 +18,7 @@ const context = {
   student: {
     id: 's1',
     fullName: 'Gia Bảo',
+    projectStep: 'approved',
     projectName: 'BếpGọn',
     projectNameStatus: 'approved',
     currentStage: 'Xây dựng sản phẩm',
@@ -73,9 +74,12 @@ describe('StudentPhaseHome', () => {
     expect(text).not.toContain('không gian học tập');
     expect(container.querySelector('.student-hero-orbit')).not.toBeNull();
     expect(text).toContain('10/14');
-    expect(text).toContain('46%');
-    expect(text).toContain('Đã có');
-    expect(text).toContain('BếpGọn');
+    expect(text).toContain('Đã duyệt');
+    expect(text).toContain('Đang làm sản phẩm');
+    expect(text).not.toContain('46%');
+    expect(text).not.toContain('BếpGọn');
+    expect(text).not.toContain('Xây dựng sản phẩm');
+    expect(text).not.toContain('Báo cáo đã gửi');
     expect(text).toContain('Hành trình học tập');
     expect(text).toContain('Xem tài liệu buổi hiện tại');
     expect(text).toContain('Cập nhật sản phẩm');

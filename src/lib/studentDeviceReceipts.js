@@ -1,5 +1,16 @@
 const RECEIPT_PREFIX = 'hungtran-receipt:';
 const RESUME_PREFIX = 'hungtran-resume:';
+export const RECEIPTS_EVENT = 'hungtran-receipts-changed';
+
+/** Shared classroom devices: keep only kind/time/lesson, never file names, progress, or report content. */
+function sanitizeReceipt(receipt = {}) {
+  return {
+    kind: String(receipt.kind || 'report'),
+    at: String(receipt.at || ''),
+    lessonKey: String(receipt.lessonKey || ''),
+    summary: String(receipt.summary || ''),
+  };
+}
 
 function storage() {
   try {
@@ -18,7 +29,9 @@ export function readReceipts(classCode, studentId) {
   if (!box || !classCode || !studentId) return [];
   try {
     const parsed = JSON.parse(box.getItem(receiptKey(classCode, studentId)) || '[]');
-    return Array.isArray(parsed) ? parsed.slice(-20) : [];
+    return Array.isArray(parsed)
+      ? parsed.filter((row) => row && typeof row === 'object').slice(-20).map(sanitizeReceipt)
+      : [];
   } catch {
     return [];
   }
@@ -27,18 +40,19 @@ export function readReceipts(classCode, studentId) {
 export function rememberReceipt(classCode, studentId, receipt) {
   const box = storage();
   if (!box || !classCode || !studentId || !receipt) return [];
-  const next = [...readReceipts(classCode, studentId), {
-    kind: receipt.kind || 'report',
+  const next = [...readReceipts(classCode, studentId), sanitizeReceipt({
+    ...receipt,
     at: receipt.at || new Date().toISOString(),
-    lessonKey: receipt.lessonKey || '',
-    summary: receipt.summary || '',
-    fileNames: Array.isArray(receipt.fileNames) ? receipt.fileNames.slice(0, 8) : [],
-    attempt: Number(receipt.attempt || 0) || undefined,
-  }].slice(-20);
+  })].slice(-20);
   try {
     box.setItem(receiptKey(classCode, studentId), JSON.stringify(next));
   } catch {
     // quota or private mode
+  }
+  try {
+    globalThis.dispatchEvent?.(new CustomEvent(RECEIPTS_EVENT));
+  } catch {
+    // non-browser runtime
   }
   return next;
 }

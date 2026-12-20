@@ -9,6 +9,7 @@ import {
 } from '../../../services/studentGate.service.js';
 import { useToast } from '../../../ui/components/Toast.jsx';
 import { FEATURE_KNOWLEDGE_FEEDBACK_ENABLED } from '../../../config/features.js';
+import { pickWorkspaceDto } from '../../../lib/studentPortalDto.js';
 
 const REFRESH_MS = 30_000;
 
@@ -162,7 +163,7 @@ export function useStudentClassRoster({ classCode, navigate }) {
           if (cancelled || !payload.student) return;
           setSelectedStudent((prev) => ({
             ...prev,
-            ...payload.student,
+            ...pickWorkspaceDto(payload.student),
             id: selectedStudentId,
             classCode: classDoc.classCode,
           }));

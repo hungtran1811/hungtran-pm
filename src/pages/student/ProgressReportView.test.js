@@ -45,11 +45,13 @@ const program = {
 const student = {
   id: 's1',
   fullName: 'An',
+  projectStep: 'approved',
   projectName: 'Nộp bài lớp',
   projectNameStatus: 'approved',
   currentStage: 'Xây dựng sản phẩm',
   currentStatus: 'Đang làm',
   currentProgressPercent: 40,
+  projectGithubUrl: 'https://github.com/private/repo',
 };
 
 async function renderForm(extraStudent = {}) {
@@ -75,16 +77,16 @@ function listboxButton(label) {
 }
 
 describe('ProgressReportView original pickers', () => {
-  it('shows stage, status, range, and simple placeholders', async () => {
+  it('shows stage, status, range, and simple placeholders without prefilling stored progress', async () => {
     await renderForm();
     const stageTrigger = listboxButton('Giai đoạn');
     const statusTrigger = listboxButton('Trạng thái');
-    expect(stageTrigger?.textContent).toContain('Xây dựng sản phẩm');
-    expect(statusTrigger?.textContent).toContain('Đang làm');
-    expect(stageTrigger.className).toContain('bg-blue-100');
-    expect(statusTrigger.className).toContain('bg-blue-100');
+    expect(stageTrigger?.textContent).toContain('Phân tích vấn đề');
+    expect(statusTrigger?.textContent).toContain('Chưa bắt đầu');
     const range = container.querySelector('input[type="range"][aria-label="Tiến độ sản phẩm"]');
-    expect(range?.value).toBe('40');
+    expect(range?.value).toBe('0');
+    expect(container.textContent).not.toContain('Nộp bài lớp');
+    expect(container.innerHTML).not.toContain('github.com/private');
     const areas = [...container.querySelectorAll('textarea')];
     expect(areas[0].placeholder).toContain('ít nhất 3 gạch đầu dòng');
     expect(areas[1].placeholder).toContain('ít nhất 3 gạch đầu dòng');
@@ -105,5 +107,12 @@ describe('ProgressReportView original pickers', () => {
     });
     expect(stageTrigger.textContent).toContain('Kiểm thử sản phẩm');
     expect(stageTrigger.className).toContain('bg-warn-bg');
+  });
+
+  it('blocks reports while the proposal is pending without naming the project', async () => {
+    await renderForm({ projectStep: 'pending', projectNameStatus: 'pending', projectNameSubmission: 'Tên bí mật' });
+    expect(container.textContent).toContain('Chưa thể báo cáo tiến độ');
+    expect(container.textContent).not.toContain('Tên bí mật');
+    expect(container.querySelector('form')).toBeNull();
   });
 });

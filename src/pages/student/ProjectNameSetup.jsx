@@ -5,18 +5,15 @@ import { Field, Input, Textarea } from '../../ui/components/Field.jsx';
 import { useToast } from '../../ui/components/Toast.jsx';
 import { submitProjectName } from '../../services/students.service.js';
 import { getErrorMessage } from '../../lib/firestore.js';
-import { isProjectNameAwaitingReview, projectNameAwaitingReview } from '../../lib/classFinalMode.js';
 
 export function ProjectNameSetup({ student, classCode }) {
   const toast = useToast();
-  const rejected = student.projectNameStatus === 'rejected';
-  const [name, setName] = useState(
-    () => (rejected ? student.projectNameSubmission || '' : ''),
-  );
-  const [topic, setTopic] = useState(() => student.projectTopic || '');
-  const [problem, setProblem] = useState(() => student.projectProblemSolution || '');
-  const [features, setFeatures] = useState(() => student.projectPlannedFeatures || '');
+  const [name, setName] = useState('');
+  const [topic, setTopic] = useState('');
+  const [problem, setProblem] = useState('');
+  const [features, setFeatures] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -31,12 +28,15 @@ export function ProjectNameSetup({ student, classCode }) {
         projectPlannedFeatures: features,
       });
       toast.success('Đã gửi đề xuất dự án. Giáo viên sẽ duyệt sớm.');
+      setSubmitted(true);
     } catch (error) {
       toast.error(getErrorMessage(error));
     } finally {
       setSubmitting(false);
     }
   };
+
+  if (submitted) return <ProjectNamePendingBanner />;
 
   return (
     <div className="mb-3">
@@ -51,17 +51,6 @@ export function ProjectNameSetup({ student, classCode }) {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3 p-4">
-          {rejected && (
-            <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
-              <p className="font-medium">Đề xuất chưa được duyệt — hãy chỉnh sửa và gửi lại</p>
-              {student.projectNameSubmission && (
-                <p className="mt-1">
-                  Đã gửi: <em>{student.projectNameSubmission}</em>
-                </p>
-              )}
-            </div>
-          )}
-
           <Field label="Tên dự án" required>
             <Input
               value={name}
@@ -112,16 +101,10 @@ export function ProjectNameSetup({ student, classCode }) {
   );
 }
 
-export function ProjectNamePendingBanner({ student }) {
-  if (!isProjectNameAwaitingReview(student)) return null;
-  const name = projectNameAwaitingReview(student);
+export function ProjectNamePendingBanner() {
   return (
     <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
       <p className="font-medium">Đề xuất dự án đang chờ giáo viên duyệt</p>
-      <p className="mt-1">
-        <em>{name}</em>
-        {student.projectTopic ? ` · Chủ đề: ${student.projectTopic}` : ''}
-      </p>
     </div>
   );
 }

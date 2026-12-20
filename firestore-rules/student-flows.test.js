@@ -574,7 +574,7 @@ describe('student-facing Firestore rules', () => {
     );
 
     await assertSucceeds(batch.commit());
-    await assertSucceeds(db.doc(`studentQuizLatest/${latestId}`).get());
+    await assertFails(db.doc(`studentQuizLatest/${latestId}`).get());
     await assertFails(db.doc(`studentQuizSubmissions/${submissionId}`).get());
   });
 

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   WORKSPACE_KEYS,
   applyLinkPatch,
+  pickWorkspaceDto,
+  projectStepOf,
   publicClassDtoKeys,
   publicCourseHistoryKeys,
   toPublicClassDto,
@@ -43,26 +45,58 @@ describe('student portal DTOs', () => {
     expect(toPublicRosterStudent('s1', 'An')).toEqual({ id: 's1', fullName: 'An' });
   });
 
-  it('returns a workspace without links, notes, or past courses', () => {
+  it('returns a workspace without project, progress, report, link, file, or note data', () => {
     const dto = toPublicWorkspaceDto({
       id: 's1',
       fullName: 'An',
-      projectName: 'Site',
+      projectName: 'SiteBiMat',
       projectNameStatus: 'approved',
-      projectNameSubmission: 'Site',
-      currentProgressPercent: 40,
-      currentStage: 'Làm',
-      currentStatus: 'Đang làm',
+      projectNameSubmission: 'SiteBiMat',
+      projectTopic: 'ChuDeRieng',
+      currentProgressPercent: 47,
+      currentStage: 'GiaiDoanRieng',
+      currentStatus: 'Cần hỗ trợ',
       projectGithubUrl: 'https://github.com/secret/repo',
       projectNameReviewNote: 'riêng',
       currentDifficulties: 'khó',
       pastCourses: [{ programId: 'old' }],
-      latestReportId: 'r1',
+      latestReportId: 'report-secret',
+      lastReportedAt: '2026-01-01T00:00:00.000Z',
     }, { status: 'active', hidden: false, finalMode: 'project', curriculumPhase: 'final' });
     expect(Object.keys(dto).sort()).toEqual([...WORKSPACE_KEYS].sort());
-    expect(JSON.stringify(dto)).not.toContain('github.com');
-    expect(JSON.stringify(dto)).not.toContain('riêng');
-    expect(dto.canSubmitReport).toBe(true);
+    const text = JSON.stringify(dto);
+    for (const secret of ['SiteBiMat', 'ChuDeRieng', '47', 'GiaiDoanRieng', 'Cần hỗ trợ', 'github.com', 'riêng', 'report-secret', '2026-01-01']) {
+      expect(text).not.toContain(secret);
+    }
+    expect(dto).toEqual({
+      id: 's1',
+      fullName: 'An',
+      projectStep: 'approved',
+      canSubmitProposal: false,
+      canSubmitReport: true,
+      canSubmitFiles: true,
+    });
+  });
+
+  it('maps review states to a coarse step and hides rejection', () => {
+    expect(projectStepOf({ projectNameStatus: 'approved' })).toBe('approved');
+    expect(projectStepOf({ projectNameStatus: 'pending' })).toBe('pending');
+    expect(projectStepOf({ projectNameStatus: 'rejected', projectNameReviewNote: 'x' })).toBe('propose');
+    expect(projectStepOf({ projectName: 'Legacy app' })).toBe('pending');
+    expect(projectStepOf({})).toBe('propose');
+  });
+
+  it('keeps only allowlisted workspace keys on the client', () => {
+    expect(pickWorkspaceDto({
+      id: 's1',
+      fullName: 'An',
+      projectStep: 'pending',
+      canSubmitFiles: true,
+      projectName: 'leak',
+      currentProgressPercent: 90,
+      latestReportId: 'r1',
+    })).toEqual({ id: 's1', fullName: 'An', projectStep: 'pending', canSubmitFiles: true });
+    expect(pickWorkspaceDto(null)).toEqual({});
   });
 
   it('keeps stored links when a report sends blanks', () => {

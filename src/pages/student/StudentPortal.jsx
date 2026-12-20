@@ -14,11 +14,11 @@ import { useStudentGameEntry } from '../../features/student-portal/hooks/useStud
 import { getCurriculumProgram } from '../../services/curriculum.service.js';
 import { ProjectNamePendingBanner, ProjectNameSetup } from './ProjectNameSetup.jsx';
 import {
-  isProjectNameApproved,
-  isProjectNameAwaitingReview,
-  needsProjectNameSetup,
-  projectNameDisplay,
-} from '../../lib/classFinalMode.js';
+  isStudentProjectPending,
+  studentNeedsProposal,
+  studentProjectStepLabel,
+  studentProjectStepShort,
+} from '../../lib/studentPortalDto.js';
 import {
   FEATURE_DRIVE_SUBMISSION_ENABLED,
   FEATURE_SPY_GAME_ENABLED,
@@ -181,8 +181,6 @@ export function StudentPortalPage() {
     );
   }
 
-  const displayProject = projectNameDisplay(selectedStudent);
-
   if (FEATURE_SPY_GAME_ENABLED && spySessionId && selectedStudent && SpyStudentViewLazy) {
     const SpyStudentView = SpyStudentViewLazy;
     return (
@@ -245,14 +243,6 @@ export function StudentPortalPage() {
                 {sessionContext}
               </p>
             ) : null}
-            {displayProject && isProjectNameApproved(selectedStudent) && (
-              <p
-                className="hidden max-w-[14rem] truncate text-xs text-slate-500 sm:block dark:text-slate-400"
-                title={displayProject}
-              >
-                {displayProject}
-              </p>
-            )}
           </div>
           <Button
             variant="ghost"
@@ -291,9 +281,8 @@ export function StudentPhaseHome() {
   const continueTo = projectWorkspace ? studentLessonsPath(classCode) : studentLearnPath(classCode);
   const projectTo = projectWorkspace ? studentProjectPath(classCode) : studentSubmitPath(classCode);
   const sessionLabel = total > 0 ? `${current}/${total}` : String(current || '—');
-  const progress = Math.min(100, Math.max(0, Number(student?.currentProgressPercent) || 0));
-  const projectTitle = projectNameDisplay(student) || 'Chưa có dự án';
-  const stageLabel = projectWorkspace ? student?.currentStage || 'Chưa có giai đoạn' : 'Học kiến thức';
+  const projectTitle = projectWorkspace ? 'Dự án cá nhân' : 'Bài nộp theo buổi';
+  const stageLabel = projectWorkspace ? studentProjectStepLabel(student) : 'Học kiến thức';
   const sessions = classRoadmapSessions(classDoc, program);
   const historyOnly = classDoc?.status === 'completed' || classDoc?.status === 'archived';
   const tasks = [
@@ -324,7 +313,6 @@ export function StudentPhaseHome() {
           }
         : null,
   ].filter(Boolean);
-  const reportValue = student?.latestReportId ? 'Đã có' : '0';
   const orbitMarks = sessions.length ? sessions : [{ sessionNumber: 1, state: 'current' }];
   const sideMarks = [0, 1, 2, 3, 4, 5].map((index) => ({
     sessionNumber: index + 1,
@@ -396,19 +384,17 @@ export function StudentPhaseHome() {
         </div>
       </section>
 
-      <div className="grid grid-cols-3 gap-2 sm:gap-3">
+      <div className={`grid gap-2 sm:gap-3 ${projectWorkspace ? 'grid-cols-2' : 'grid-cols-1'}`}>
         <article className="card surface-hover px-3 py-4 sm:px-5">
           <b className="block text-2xl font-semibold tracking-tight text-ink">{sessionLabel}</b>
           <p className="mt-1 text-[11px] font-medium text-muted">Buổi hiện tại</p>
         </article>
-        <article className="card surface-hover px-3 py-4 sm:px-5">
-          <b className="block text-2xl font-semibold tracking-tight text-ink">{progress}%</b>
-          <p className="mt-1 text-[11px] font-medium text-muted">Tiến độ dự án</p>
-        </article>
-        <article className="card surface-hover px-3 py-4 sm:px-5">
-          <b className="block text-2xl font-semibold tracking-tight text-ink">{reportValue}</b>
-          <p className="mt-1 text-[11px] font-medium text-muted">Báo cáo đã gửi</p>
-        </article>
+        {projectWorkspace ? (
+          <article className="card surface-hover px-3 py-4 sm:px-5">
+            <b className="block text-2xl font-semibold tracking-tight text-ink">{studentProjectStepShort(student)}</b>
+            <p className="mt-1 text-[11px] font-medium text-muted">Đề xuất dự án</p>
+          </article>
+        ) : null}
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(16rem,0.75fr)]">
@@ -473,20 +459,14 @@ export function StudentPhaseHome() {
         </section>
 
         <aside className="card surface-hover p-5 sm:p-6">
-          <div className="flex items-start justify-between gap-3">
-            <h2 className="text-lg font-semibold text-ink">Dự án của em</h2>
-            <Badge tone="brand">{progress}%</Badge>
-          </div>
+          <h2 className="text-lg font-semibold text-ink">Dự án của em</h2>
           <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.14em] text-brand-600 dark:text-brand-300">
             {projectWorkspace ? 'Final Project' : 'Sản phẩm'}
           </p>
           <h3 className="mt-1 text-2xl font-semibold tracking-tight text-ink">{projectTitle}</h3>
           <p className="mt-1 text-sm text-muted">{stageLabel}</p>
-          <div className="mt-4 h-2 overflow-hidden rounded-full bg-line" aria-hidden="true">
-            <div className="h-full rounded-full bg-brand-600" style={{ width: `${progress}%` }} />
-          </div>
           {historyOnly ? (
-            <p className="mt-4 text-sm text-muted">Lớp này đã hoàn thành. Em xem lại bài và báo cáo cũ tại đây.</p>
+            <p className="mt-4 text-sm text-muted">Lớp này đã hoàn thành. Em xem lại bài học tại đây.</p>
           ) : projectWorkspace || FEATURE_DRIVE_SUBMISSION_ENABLED ? (
             <Link
               to={projectTo}
@@ -586,21 +566,12 @@ export function StudentProjectRoute() {
       />
     );
   }
-  const awaitingProjectReview = isProjectNameAwaitingReview(student);
-  const showProjectSetup = needsProjectNameSetup(student, classDoc, program);
-  const showProjectNameSection =
-    awaitingProjectReview ||
-    student.projectNameStatus === 'rejected' ||
-    showProjectSetup;
+  const showProjectSetup = studentNeedsProposal(student, classDoc, program);
 
   return (
     <div>
-      {showProjectNameSection &&
-        (showProjectSetup && !awaitingProjectReview ? (
-          <ProjectNameSetup student={student} classCode={classCode} />
-        ) : (
-          <ProjectNamePendingBanner student={student} />
-        ))}
+      {showProjectSetup ? <ProjectNameSetup student={student} classCode={classCode} /> : null}
+      {isStudentProjectPending(student) ? <ProjectNamePendingBanner /> : null}
       <Suspense
         fallback={
           <div className="flex min-h-[8rem] items-center justify-center text-sm text-slate-500">

@@ -50,7 +50,11 @@ export function DriveSubmitPage({
 
   const loadNotes = useCallback(() => {
     if (!classCode || !student?.id) return;
-    setNotes(readReceipts(classCode, student.id).filter((row) => row.kind === 'file'));
+    setNotes(
+      readReceipts(classCode, student.id)
+        .filter((row) => row.kind === 'file')
+        .map((row) => ({ lessonKey: row.lessonKey, submittedAt: row.at })),
+    );
     setNotesError('');
   }, [classCode, student?.id]);
 
@@ -148,8 +152,6 @@ export function DriveSubmitPage({
           at: submitted.submittedAt || new Date().toISOString(),
           lessonKey,
           summary: 'Đã nộp bài',
-          fileNames: originalFileNames,
-          attempt: submitted.attempt,
         });
         return next;
       });

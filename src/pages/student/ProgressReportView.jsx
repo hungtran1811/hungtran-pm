@@ -9,19 +9,26 @@ import { STAGES, STAGE_TONES, STATUSES, STATUS_TONES } from '../../constants/ind
 import { readReceipts } from '../../lib/studentDeviceReceipts.js';
 import { submitProgressReport } from '../../services/reports.service.js';
 import { formatDateTime, getErrorMessage } from '../../lib/firestore.js';
-import { reportTextError, resolveDifficulties } from '../../lib/progressReports.js';
+import { reportTextError } from '../../lib/progressReports.js';
 import { buildStudentLessonOptions, defaultLessonKey } from '../../lib/submissionLessons.js';
 import { lessonKeysEqual } from '../../lib/submissionFileName.js';
-import { isProjectNameApproved, projectNameAwaitingReview } from '../../lib/classFinalMode.js';
+import { isStudentProjectApproved } from '../../lib/studentPortalDto.js';
 import { ProgressReportHistory } from './ProgressReportHistory.jsx';
-import { ProjectLinksReadonly } from './ProjectProductLinks.jsx';
 import { ProjectExtrasPanel } from './ProjectExtrasPanel.jsx';
+
+const EMPTY_LINKS = { githubUrl: '', canvaUrl: '', slidesUrl: '', otherUrl: '' };
+
+function latestReceiptAt(rows = []) {
+  return rows.reduce((latest, row) => {
+    const at = row?.at || '';
+    return at > latest ? at : latest;
+  }, '');
+}
 
 export function ProgressReportView({
   classDoc,
   program,
   student,
-  onUpdateStudent,
   onOpenGuide,
   stagePrefill = null,
   onStagePrefillConsumed,
@@ -40,20 +47,15 @@ export function ProgressReportView({
   const lessonOptions = useMemo(() => buildStudentLessonOptions(classDoc, program), [classDoc, program]);
   const [form, setForm] = useState({
     lessonKey: lessonKeyProp || defaultLessonKey(classDoc, program),
-    stage: student.currentStage || STAGES[0],
-    status: student.currentStatus || STATUSES[0],
-    progressPercent: student.currentProgressPercent || 0,
+    stage: STAGES[0],
+    status: STATUSES[0],
+    progressPercent: 0,
     doneToday: '',
     nextGoal: '',
     difficulties: '',
   });
   const [recentReports, setRecentReports] = useState([]);
-  const [internalLinks, setInternalLinks] = useState({
-    githubUrl: student.projectGithubUrl || '',
-    canvaUrl: student.projectCanvaUrl || '',
-    slidesUrl: student.projectSlidesUrl || '',
-    otherUrl: student.projectOtherUrl || '',
-  });
+  const [internalLinks, setInternalLinks] = useState(EMPTY_LINKS);
   const links = linksProp ?? internalLinks;
   const [submitting, setSubmitting] = useState(false);
   const [justSubmitted, setJustSubmitted] = useState(false);
@@ -61,23 +63,13 @@ export function ProgressReportView({
 
   useEffect(() => {
     if (linksProp) return;
-    setInternalLinks({
-      githubUrl: student.projectGithubUrl || '',
-      canvaUrl: student.projectCanvaUrl || '',
-      slidesUrl: student.projectSlidesUrl || '',
-      otherUrl: student.projectOtherUrl || '',
-    });
-  }, [linksProp, student.id, student.projectGithubUrl, student.projectCanvaUrl, student.projectSlidesUrl, student.projectOtherUrl]);
+    setInternalLinks(EMPTY_LINKS);
+  }, [linksProp, student.id]);
 
   useEffect(() => {
-    if (!student.id) return undefined;
-    let cancelled = false;
-    const rows = readReceipts(classDoc?.classCode, student.id).filter((row) => row.kind === 'report');
-    setRecentReports(rows);
-    return () => {
-      cancelled = true;
-    };
-  }, [student.id, student.latestReportId]);
+    if (!student.id) return;
+    setRecentReports(readReceipts(classDoc?.classCode, student.id).filter((row) => row.kind === 'report'));
+  }, [classDoc?.classCode, student.id]);
 
   useEffect(() => {
     setForm((prev) => {
@@ -154,21 +146,9 @@ export function ProgressReportView({
       toast.success('Đã gửi báo cáo.');
       setJustSubmitted(true);
       setRecentReports((prev) => [
-        { lessonKey: form.lessonKey, submittedAt: new Date() },
+        { kind: 'report', lessonKey: form.lessonKey, at: new Date().toISOString() },
         ...prev.filter((row) => row.lessonKey !== form.lessonKey),
       ]);
-      onUpdateStudent?.({
-        ...student,
-        currentStage: form.stage,
-        currentStatus: form.status,
-        currentProgressPercent: Number(form.progressPercent),
-        currentDifficulties: resolveDifficulties(form.status, form.difficulties),
-        projectGithubUrl: links.githubUrl.trim(),
-        projectCanvaUrl: links.canvaUrl.trim(),
-        projectSlidesUrl: (links.slidesUrl || '').trim(),
-        projectOtherUrl: (links.otherUrl || '').trim(),
-        lastReportedAt: new Date(),
-      });
       setForm((prev) => ({ ...prev, doneToday: '', nextGoal: '', difficulties: '' }));
     } catch (error) {
       toast.error(getErrorMessage(error));
@@ -179,7 +159,9 @@ export function ProgressReportView({
   };
 
   const pct = Number(form.progressPercent) || 0;
-  const canReport = isProjectNameApproved(student);
+  const canReport = isStudentProjectApproved(student);
+  const lastSentAt = latestReceiptAt(recentReports);
+  const lastSentLabel = lastSentAt ? `Máy này đã gửi lúc ${formatDateTime(lastSentAt)}` : 'Chưa gửi từ máy này';
   const formShellClass = embedded
     ? 'space-y-4'
     : 'card space-y-4 p-5';
@@ -206,7 +188,7 @@ export function ProgressReportView({
                 {form.status ? (
                   <Badge tone={STATUS_TONES[form.status] || 'slate'}>{form.status}</Badge>
                 ) : null}
-                <span>{student.lastReportedAt ? formatDateTime(student.lastReportedAt) : 'Chưa báo cáo'}</span>
+                <span>{lastSentLabel}</span>
               </div>
             </div>
           ) : (
@@ -230,21 +212,12 @@ export function ProgressReportView({
                 {form.status ? (
                   <Badge tone={STATUS_TONES[form.status] || 'slate'}>{form.status}</Badge>
                 ) : null}
-                <span>{student.lastReportedAt ? formatDateTime(student.lastReportedAt) : 'Chưa báo cáo'}</span>
+                <span>{lastSentLabel}</span>
               </div>
             </>
           )}
         </div>
       </div>
-
-      {hideExtras ? null : (
-        <ProjectLinksReadonly
-          githubUrl={student.projectGithubUrl}
-          canvaUrl={student.projectCanvaUrl}
-          slidesUrl={student.projectSlidesUrl}
-          otherUrl={student.projectOtherUrl}
-        />
-      )}
 
       {hideLessonSelect ? (
         lessonOptions.length ? null : (
@@ -372,8 +345,7 @@ export function ProgressReportView({
     <div className={embedded ? 'rounded-xl border border-amber-200 bg-amber-50/60 p-4 text-sm dark:border-amber-500/30 dark:bg-amber-500/10' : 'card p-5 text-sm'}>
       <p className="font-medium text-slate-800 dark:text-slate-100">Chưa thể báo cáo tiến độ</p>
       <p className="mt-2 text-slate-600 dark:text-slate-300">
-        Tên dự án <em>{projectNameAwaitingReview(student)}</em> đang chờ giáo viên duyệt. Sau khi được duyệt, bạn
-        có thể gửi báo cáo tiến độ sản phẩm.
+        Đề xuất dự án cần được giáo viên duyệt trước. Sau khi được duyệt, bạn có thể gửi báo cáo tiến độ sản phẩm.
       </p>
       {onOpenGuide ? (
         <button
@@ -408,15 +380,15 @@ export function ProgressReportView({
       {reportContent}
       {hideHistory ? null : !embedded ? (
         <ProgressReportHistory
+          classCode={classDoc?.classCode}
           studentId={student.id}
-          latestReportId={student.latestReportId}
           since={classDoc?.currentCourseStartedAt}
         />
       ) : (
         <div className="border-t border-slate-200 pt-4 dark:border-slate-700">
           <ProgressReportHistory
+            classCode={classDoc?.classCode}
             studentId={student.id}
-            latestReportId={student.latestReportId}
             since={classDoc?.currentCourseStartedAt}
             embedded
           />
