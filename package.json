@@ -42,7 +42,9 @@
     "test": "vitest run",
     "test:migration": "node --test scripts/lesson-html-migration-lib.test.js scripts/lesson-presentation-migration-lib.test.js",
     "test:rules": "firebase emulators:exec --only firestore \"vitest run --config vitest.rules.config.js\"",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "probe:gate1": "firebase emulators:exec --only firestore --project demo-hungtran-gate1 \"node scripts/security/gate1-api-probe.mjs\"",
+    "smoke:gate1": "firebase --config firebase.gate1-smoke.json emulators:exec --only firestore,auth --project demo-hungtran-gate1 \"node scripts/security/gate1-browser-smoke.mjs\""
   },
   "dependencies": {
     "@codemirror/lang-python": "^6.2.1",

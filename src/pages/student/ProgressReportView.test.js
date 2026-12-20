@@ -38,7 +38,7 @@ afterEach(async () => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-const classDoc = { classCode: 'PXL', curriculumCurrentSession: 13, finalMode: 'project' };
+const classDoc = { classCode: 'PXL', curriculumCurrentSession: 13, curriculumPhase: 'final', finalMode: 'project' };
 const program = {
   lessons: [{ sessionNumber: 13, title: 'Demo' }],
 };
@@ -50,6 +50,7 @@ const student = {
   currentStage: 'Xây dựng sản phẩm',
   currentStatus: 'Đang làm',
   currentProgressPercent: 40,
+  projectGithubUrl: 'https://github.com/private/repo',
 };
 
 async function renderForm(extraStudent = {}) {
@@ -75,16 +76,16 @@ function listboxButton(label) {
 }
 
 describe('ProgressReportView original pickers', () => {
-  it('shows stage, status, range, and simple placeholders', async () => {
+  it('shows stage, status, range, and simple placeholders without prefilling stored progress', async () => {
     await renderForm();
     const stageTrigger = listboxButton('Giai đoạn');
     const statusTrigger = listboxButton('Trạng thái');
-    expect(stageTrigger?.textContent).toContain('Xây dựng sản phẩm');
-    expect(statusTrigger?.textContent).toContain('Đang làm');
-    expect(stageTrigger.className).toContain('bg-blue-100');
-    expect(statusTrigger.className).toContain('bg-blue-100');
+    expect(stageTrigger?.textContent).toContain('Phân tích vấn đề');
+    expect(statusTrigger?.textContent).toContain('Chưa bắt đầu');
     const range = container.querySelector('input[type="range"][aria-label="Tiến độ sản phẩm"]');
-    expect(range?.value).toBe('40');
+    expect(range?.value).toBe('0');
+    expect(container.textContent).not.toContain('Nộp bài lớp');
+    expect(container.innerHTML).not.toContain('github.com/private');
     const areas = [...container.querySelectorAll('textarea')];
     expect(areas[0].placeholder).toContain('ít nhất 3 gạch đầu dòng');
     expect(areas[1].placeholder).toContain('ít nhất 3 gạch đầu dòng');
@@ -105,5 +106,43 @@ describe('ProgressReportView original pickers', () => {
     });
     expect(stageTrigger.textContent).toContain('Kiểm thử sản phẩm');
     expect(stageTrigger.className).toContain('bg-warn-bg');
+  });
+
+  it('renders the same form whatever the proposal state, without naming the project', async () => {
+    const variants = [
+      {},
+      { projectNameStatus: 'pending', projectNameSubmission: 'Tên bí mật', projectName: '' },
+      { projectNameStatus: 'rejected', projectNameReviewNote: 'Lý do riêng', projectName: '' },
+      { projectNameStatus: '', projectName: '' },
+    ];
+    const snapshots = [];
+    for (const extra of variants) {
+      await renderForm(extra);
+      expect(container.querySelector('form')).not.toBeNull();
+      snapshots.push(container.textContent);
+    }
+    expect(new Set(snapshots).size).toBe(1);
+    for (const word of ['Tên bí mật', 'Lý do riêng', 'chờ duyệt', 'được duyệt', 'Chưa thể báo cáo']) {
+      expect(snapshots[0]).not.toContain(word);
+    }
+  });
+
+  it('closes the report form only by class phase', async () => {
+    await act(async () => {
+      root.render(
+        createElement(
+          ToastProvider,
+          null,
+          createElement(ProgressReportView, {
+            classDoc: { ...classDoc, curriculumPhase: 'learning' },
+            program,
+            student,
+          }),
+        ),
+      );
+    });
+    expect(container.textContent).toContain('Chưa thể báo cáo tiến độ');
+    expect(container.textContent).toContain('giai đoạn sản phẩm cuối khóa');
+    expect(container.querySelector('form')).toBeNull();
   });
 });

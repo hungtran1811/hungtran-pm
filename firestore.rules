@@ -817,8 +817,7 @@ service cloud.firestore {
     }
 
     match /classes/{classId} {
-      allow read: if isAdmin() || isClassReadableByPortal(resource.data);
-      allow write: if isAdmin();
+      allow read, write: if isAdmin();
     }
 
     match /minigameAttendance/{classCode} {
@@ -860,34 +859,19 @@ service cloud.firestore {
         && request.resource.data.lessonIds is list;
     }
 
+    // Per-student learning history and analytics are Admin-only, even for the student themself.
     match /studentFeedbackIndex/{indexId} {
-      allow get: if isAdmin()
-        || isReadableStudentFeedbackIndex(indexId, resource.data);
-      allow list: if isAdmin();
+      allow get, list: if isAdmin();
       allow create, update: if isAdmin() || isValidStudentFeedbackIndexWrite(indexId);
       allow delete: if isAdmin();
     }
 
     match /students/{studentId} {
-      allow get: if isAdmin() || resource.data.active == true;
-      allow list: if isAdmin() || (
-        resource.data.active == true
-        && isHistoryVisibleClass(resource.data.classId)
-      );
-      allow create: if isAdmin();
-      allow update: if isAdmin()
-        || isValidPublicStudentSnapshotUpdate(studentId)
-        || isValidPublicProjectLinksUpdate(studentId)
-        || isValidPublicProjectNameSubmit(studentId)
-        || isValidPublicLessonProgressUpdate(studentId);
-      allow delete: if isAdmin();
+      allow get, list, create, update, delete: if isAdmin();
     }
 
     match /reports/{reportId} {
-      allow get: if isAdmin() || isReadableStudentReport(resource.data);
-      allow list: if isAdmin() || isReadableStudentReport(resource.data);
-      allow create: if isAdmin() || isValidPublicReportCreate(reportId);
-      allow update, delete: if isAdmin();
+      allow get, list, create, update, delete: if isAdmin();
     }
 
     match /submissions/{docId} {
@@ -905,16 +889,12 @@ service cloud.firestore {
     }
 
     match /projectCodeSubmissions/{docId} {
-      allow get: if isAdmin() || isReadableCodeSubmission(docId, resource.data);
-      allow list: if isAdmin() || isReadableCodeSubmission(docId, resource.data);
+      allow get, list: if isAdmin();
       allow create, update: if isAdmin() || isValidCodeSubmissionWrite(docId);
-      allow delete: if isAdmin() || isReadableCodeSubmission(docId, resource.data);
+      allow delete: if isAdmin();
 
       match /files/{fileId} {
-        allow get: if isAdmin() || isReadableCodeSubmission(
-            docId,
-            get(/databases/$(database)/documents/projectCodeSubmissions/$(docId)).data
-          );
+        allow get, list: if isAdmin();
         allow create: if isAdmin() || isValidCodeSubmissionContentWrite(docId, fileId);
         allow delete: if isAdmin() || isValidCodeSubmissionContentDelete(docId, fileId);
         allow update: if false;
@@ -922,8 +902,7 @@ service cloud.firestore {
     }
 
     match /knowledgeReportStudentSummaries/{summaryId} {
-      allow get: if isAdmin() || isReadableKnowledgeSummary(summaryId, resource.data);
-      allow list: if isAdmin() || isReadableKnowledgeSummary(summaryId, resource.data);
+      allow get, list: if isAdmin();
       allow create: if isAdmin() || isValidPublicKnowledgeSummaryCreate(summaryId);
       allow update, delete: if isAdmin();
     }
@@ -935,9 +914,7 @@ service cloud.firestore {
     }
 
     match /knowledgeReportReceipts/{receiptId} {
-      allow get: if isAdmin()
-        || (isKnowledgeReceiptIdShape(receiptId) && isReadablePublicKnowledgeReportReceipt(receiptId, resource.data));
-      allow list: if isAdmin();
+      allow get, list: if isAdmin();
       allow create: if isAdmin() || isValidPublicKnowledgeReportReceiptCreate(receiptId);
       allow update, delete: if isAdmin();
     }
@@ -965,9 +942,7 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
     match /quizAttemptReceipts/{receiptId} {
-      allow get: if isAdmin()
-        || (isKnowledgeReceiptIdShape(receiptId) && isReadableQuizAttemptReceipt(receiptId, resource.data));
-      allow list: if isAdmin();
+      allow get, list: if isAdmin();
       allow create: if isAdmin() || isValidPublicQuizAttemptReceiptCreate(receiptId);
       allow update, delete: if isAdmin();
     }
@@ -983,9 +958,7 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
     match /studentQuizLatest/{latestId} {
-      allow get: if isAdmin()
-        || (isKnowledgeReceiptIdShape(latestId) && isReadableQuizLatest(latestId, resource.data));
-      allow list: if isAdmin();
+      allow get, list: if isAdmin();
       allow create, update: if isAdmin() || isValidPublicQuizLatestWrite(latestId);
       allow delete: if isAdmin();
     }
@@ -999,11 +972,7 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
     match /practiceQuizSubmissions/{submissionId} {
-      allow get: if isAdmin()
-        || (isKnowledgeReceiptIdShape(submissionId) && isPracticeSubmissionId(submissionId, resource.data)
-          && isOpenClass(resource.data.classCode)
-          && isActiveStudentInClass(resource.data.studentId, resource.data.classCode));
-      allow list: if isAdmin();
+      allow get, list: if isAdmin();
       allow create, update: if isAdmin() || isValidPublicPracticeSubmissionWrite(submissionId);
       allow delete: if isAdmin();
     }
@@ -1413,13 +1382,7 @@ service cloud.firestore {
     }
 
     match /classStudentStates/{stateId} {
-      allow get: if isAdmin() || (
-        resource.data.studentId is string
-        && resource.data.classCode is string
-        && isHistoryVisibleClass(resource.data.classCode)
-        && memberCanRead(resource.data.studentId, resource.data.classCode)
-      );
-      allow list: if isAdmin();
+      allow get, list: if isAdmin();
       allow write: if false;
     }
 

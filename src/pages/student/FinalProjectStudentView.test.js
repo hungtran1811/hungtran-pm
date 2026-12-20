@@ -52,13 +52,13 @@ const student = {
   currentProgressPercent: 40,
 };
 
-async function renderView() {
+async function renderView(override = student) {
   await act(async () => {
     root.render(
       createElement(FinalProjectStudentView, {
         classDoc,
         program,
-        student,
+        student: override,
       }),
     );
   });
@@ -75,6 +75,20 @@ describe('FinalProjectStudentView work tab', () => {
     expect(container.querySelector('[data-links="form"]')).not.toBeNull();
     expect(container.textContent).toContain('Viết báo cáo');
     expect(container.textContent).toContain('Nộp file & liên kết');
+  });
+
+  it('never renders project name, stage, progress, or approval state even if they reach the component', async () => {
+    await renderView();
+    const text = container.textContent;
+    expect(text).not.toContain('Game demo');
+    expect(text).not.toContain('Xây dựng sản phẩm');
+    expect(text).not.toContain('40%');
+    expect(text).not.toContain('được duyệt');
+    const approvedText = text;
+    await renderView({ id: 's1', projectNameStatus: 'pending', projectNameSubmission: 'TenCho' });
+    expect(container.textContent).toBe(approvedText);
+    await renderView({ id: 's1' });
+    expect(container.textContent).toBe(approvedText);
   });
 
   it('does not hide submit behind a Nộp file tab', async () => {

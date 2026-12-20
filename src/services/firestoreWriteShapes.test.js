@@ -103,7 +103,7 @@ vi.mock('firebase/firestore', () => ({
 }));
 
 import { submitKnowledgeReport } from './knowledgeReports.service.js';
-import { submitProgressReport } from './reports.service.js';
+import { buildProgressReportWrite } from '../../netlify/functions/_lib/studentCommands.js';
 
 const student = {
   id: 'student-1',
@@ -167,10 +167,20 @@ describe('student Firestore write shapes', () => {
     });
   });
 
-  it('creates a progress report and mirrors latest progress onto the student snapshot', async () => {
-    await submitProgressReport({
-      student,
-      classDoc,
+  it('plans a progress report that mirrors latest progress and keeps blank links', () => {
+    const plan = buildProgressReportWrite({
+      student: {
+        ...student,
+        projectNameStatus: 'approved',
+        projectOtherUrl: 'https://example.com/kept',
+      },
+      classData: {
+        ...classDoc,
+        status: 'active',
+        hidden: false,
+        curriculumPhase: 'final',
+        finalMode: 'project',
+      },
       form: {
         progressPercent: 45,
         stage: 'Xây dựng sản phẩm',
@@ -179,18 +189,15 @@ describe('student Firestore write shapes', () => {
         doneToday: 'Hoàn thành giao diện chính',
         nextGoal: 'Kết nối dữ liệu thời tiết',
         difficulties: '',
-        projectGithubUrl: '',
-        projectCanvaUrl: '',
-        projectSlidesUrl: '',
-        projectOtherUrl: 'http://example.com/app',
+        github: '',
+        canva: '',
+        slides: '',
+        other: 'http://example.com/app',
       },
+      existing: null,
     });
-
-    expect(firestoreMock.state.batchOps).toHaveLength(2);
-    const [reportOp, studentOp] = firestoreMock.state.batchOps;
-    expect(reportOp).toMatchObject({ type: 'set' });
-    expect(reportOp.ref.path).toBe('reports/generated-1');
-    expect(reportOp.data).toMatchObject({
+    expect(plan.ok).toBe(true);
+    expect(plan.report).toMatchObject({
       classCode: 'PY101',
       studentId: 'student-1',
       projectName: 'Weather App',
@@ -198,14 +205,9 @@ describe('student Firestore write shapes', () => {
       lessonKey: 'L02',
       source: 'student-form',
       projectOtherUrl: 'https://example.com/app',
+      projectGithubUrl: '',
     });
-    expect(studentOp).toMatchObject({ type: 'update' });
-    expect(studentOp.ref.path).toBe('students/student-1');
-    expect(studentOp.data).toMatchObject({
-      currentProgressPercent: 45,
-      latestReportId: 'generated-1',
-      progressStalledCount: 0,
-      projectOtherUrl: 'https://example.com/app',
-    });
+    expect(plan.stalled).toBe(0);
+    expect(plan.replay).toBe(false);
   });
 });
