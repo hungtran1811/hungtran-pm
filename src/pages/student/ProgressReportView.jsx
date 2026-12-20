@@ -1,29 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2 } from 'lucide-react';
 import { Button } from '../../ui/components/Button.jsx';
 import { Badge } from '../../ui/components/Badge.jsx';
 import { Field, Textarea, Select } from '../../ui/components/Field.jsx';
 import { ToneSelect } from '../../ui/components/ToneSelect.jsx';
 import { useToast } from '../../ui/components/Toast.jsx';
 import { STAGES, STAGE_TONES, STATUSES, STATUS_TONES } from '../../constants/index.js';
-import { readReceipts } from '../../lib/studentDeviceReceipts.js';
 import { submitProgressReport } from '../../services/reports.service.js';
-import { formatDateTime, getErrorMessage } from '../../lib/firestore.js';
+import { getErrorMessage } from '../../lib/firestore.js';
 import { reportTextError } from '../../lib/progressReports.js';
 import { buildStudentLessonOptions, defaultLessonKey } from '../../lib/submissionLessons.js';
-import { lessonKeysEqual } from '../../lib/submissionFileName.js';
 import { studentUsesProjectWorkspace } from '../../lib/studentWorkspace.js';
+import { STUDENT_REQUEST_RECEIVED } from '../../lib/studentPortalDto.js';
 import { ProgressReportHistory } from './ProgressReportHistory.jsx';
 import { ProjectExtrasPanel } from './ProjectExtrasPanel.jsx';
 
 const EMPTY_LINKS = { githubUrl: '', canvaUrl: '', slidesUrl: '', otherUrl: '' };
-
-function latestReceiptAt(rows = []) {
-  return rows.reduce((latest, row) => {
-    const at = row?.at || '';
-    return at > latest ? at : latest;
-  }, '');
-}
 
 export function ProgressReportView({
   classDoc,
@@ -54,12 +45,13 @@ export function ProgressReportView({
     nextGoal: '',
     difficulties: '',
   });
-  const [recentReports, setRecentReports] = useState([]);
   const [internalLinks, setInternalLinks] = useState(EMPTY_LINKS);
   const links = linksProp ?? internalLinks;
   const [submitting, setSubmitting] = useState(false);
-  const [justSubmitted, setJustSubmitted] = useState(false);
+  const [received, setReceived] = useState(false);
   const submittingRef = useRef(false);
+  // Reused until the form changes, so sending the same text again does not store a second report.
+  const operationIdRef = useRef('');
 
   useEffect(() => {
     if (linksProp) return;
@@ -67,8 +59,8 @@ export function ProgressReportView({
   }, [linksProp, student.id]);
 
   useEffect(() => {
-    if (!student.id) return;
-    setRecentReports(readReceipts(classDoc?.classCode, student.id).filter((row) => row.kind === 'report'));
+    setReceived(false);
+    operationIdRef.current = '';
   }, [classDoc?.classCode, student.id]);
 
   useEffect(() => {
@@ -88,6 +80,10 @@ export function ProgressReportView({
     if (!lessonKeyProp) return;
     setForm((prev) => (prev.lessonKey === lessonKeyProp ? prev : { ...prev, lessonKey: lessonKeyProp }));
   }, [lessonKeyProp]);
+
+  useEffect(() => {
+    operationIdRef.current = '';
+  }, [form, links]);
 
   const update = (key, value) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -131,25 +127,25 @@ export function ProgressReportView({
     }
     submittingRef.current = true;
     setSubmitting(true);
+    if (!operationIdRef.current) {
+      operationIdRef.current = globalThis.crypto?.randomUUID?.() || `op${Date.now()}`;
+    }
     try {
       await submitProgressReport({
         student,
         classDoc,
         form: {
           ...form,
+          operationId: operationIdRef.current,
           projectGithubUrl: links.githubUrl,
           projectCanvaUrl: links.canvaUrl,
           projectSlidesUrl: links.slidesUrl,
           projectOtherUrl: links.otherUrl,
         },
       });
-      toast.success('Đã gửi báo cáo.');
-      setJustSubmitted(true);
-      setRecentReports((prev) => [
-        { kind: 'report', lessonKey: form.lessonKey, at: new Date().toISOString() },
-        ...prev.filter((row) => row.lessonKey !== form.lessonKey),
-      ]);
-      setForm((prev) => ({ ...prev, doneToday: '', nextGoal: '', difficulties: '' }));
+      // The text stays in the form: the answer does not say whether the report was stored.
+      toast.info(STUDENT_REQUEST_RECEIVED);
+      setReceived(true);
     } catch (error) {
       toast.error(getErrorMessage(error));
     } finally {
@@ -160,8 +156,6 @@ export function ProgressReportView({
 
   const pct = Number(form.progressPercent) || 0;
   const canReport = studentUsesProjectWorkspace(classDoc, program);
-  const lastSentAt = latestReceiptAt(recentReports);
-  const lastSentLabel = lastSentAt ? `Máy này đã gửi lúc ${formatDateTime(lastSentAt)}` : 'Chưa gửi từ máy này';
   const formShellClass = embedded
     ? 'space-y-4'
     : 'card space-y-4 p-5';
@@ -173,13 +167,7 @@ export function ProgressReportView({
         <div className="min-w-0">
           {slimChrome ? (
             <div>
-              {justSubmitted ? (
-                <p className="inline-flex items-center gap-1 text-sm font-medium text-green-600 dark:text-green-400">
-                  <CheckCircle2 className="h-4 w-4 student-success-pop" />
-                  Đã gửi
-                </p>
-              ) : null}
-              <div className={`flex flex-wrap items-center gap-1.5 text-sm text-slate-500 ${justSubmitted ? 'mt-1' : ''}`}>
+              <div className="flex flex-wrap items-center gap-1.5 text-sm text-slate-500">
                 {form.stage ? (
                   <Badge tone={STAGE_TONES[form.stage] || 'slate'}>{form.stage}</Badge>
                 ) : (
@@ -188,19 +176,12 @@ export function ProgressReportView({
                 {form.status ? (
                   <Badge tone={STATUS_TONES[form.status] || 'slate'}>{form.status}</Badge>
                 ) : null}
-                <span>{lastSentLabel}</span>
               </div>
             </div>
           ) : (
             <>
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">Báo cáo tiến độ</h3>
-                {justSubmitted && (
-                  <span className="inline-flex items-center gap-1 text-sm font-medium text-green-600 dark:text-green-400">
-                    <CheckCircle2 className="h-4 w-4 student-success-pop" />
-                    Đã gửi
-                  </span>
-                )}
               </div>
               <div className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-slate-500">
                 <span>{selectedLesson?.label || form.lessonKey}</span>
@@ -212,7 +193,6 @@ export function ProgressReportView({
                 {form.status ? (
                   <Badge tone={STATUS_TONES[form.status] || 'slate'}>{form.status}</Badge>
                 ) : null}
-                <span>{lastSentLabel}</span>
               </div>
             </>
           )}
@@ -235,7 +215,6 @@ export function ProgressReportView({
             {lessonOptions.map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}
-                {recentReports.some((row) => lessonKeysEqual(row.lessonKey, option.value)) ? ' · đã gửi' : ''}
               </option>
             ))}
           </Select>
@@ -332,7 +311,12 @@ export function ProgressReportView({
         >
           Gửi báo cáo
         </Button>
-        {justSubmitted && onContinueAfterSubmit ? (
+        {received ? (
+          <p role="status" className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+            {STUDENT_REQUEST_RECEIVED}
+          </p>
+        ) : null}
+        {received && onContinueAfterSubmit ? (
           <button
             type="button"
             onClick={onContinueAfterSubmit}

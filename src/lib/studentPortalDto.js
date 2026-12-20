@@ -65,6 +65,13 @@ export function publicClassDtoKeys() {
   ];
 }
 
+/**
+ * The only answer to a proposal or a progress report, stored or not. It must not claim that
+ * anything was saved: whether it was depends on the proposal state, which students must not learn.
+ */
+export const STUDENT_REQUEST_RECEIVED =
+  'Yêu cầu đã được tiếp nhận để kiểm tra. Nếu cần xác nhận kết quả, em hãy hỏi giáo viên.';
+
 export function publicCourseHistoryKeys() {
   return CLASS_HISTORY_FIELDS;
 }

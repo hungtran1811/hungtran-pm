@@ -4,16 +4,13 @@ import { Button } from '../../ui/components/Button.jsx';
 import { Field, Input, Textarea } from '../../ui/components/Field.jsx';
 import { useToast } from '../../ui/components/Toast.jsx';
 import { submitProjectName } from '../../services/students.service.js';
-import { formatDateTime, getErrorMessage } from '../../lib/firestore.js';
-import { readReceipts } from '../../lib/studentDeviceReceipts.js';
+import { getErrorMessage } from '../../lib/firestore.js';
+import { STUDENT_REQUEST_RECEIVED } from '../../lib/studentPortalDto.js';
 
-function lastProposalAt(classCode, studentId) {
-  return readReceipts(classCode, studentId)
-    .filter((row) => row.kind === 'proposal')
-    .reduce((latest, row) => (row.at > latest ? row.at : latest), '');
-}
-
-/** Same form for every student: the portal must not know whether a proposal is missing, pending or approved. */
+/**
+ * Same form and same answer for every student: the portal must not know whether a proposal is
+ * missing, pending or approved, so it never claims that a proposal was stored either.
+ */
 export function ProjectNameSetup({ student, classCode }) {
   const toast = useToast();
   const [name, setName] = useState('');
@@ -21,13 +18,12 @@ export function ProjectNameSetup({ student, classCode }) {
   const [problem, setProblem] = useState('');
   const [features, setFeatures] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [sentAt, setSentAt] = useState(() => lastProposalAt(classCode, student.id));
-  const [open, setOpen] = useState(() => !lastProposalAt(classCode, student.id));
+  const [received, setReceived] = useState(false);
+  const [open, setOpen] = useState(true);
 
   useEffect(() => {
-    const at = lastProposalAt(classCode, student.id);
-    setSentAt(at);
-    setOpen(!at);
+    setReceived(false);
+    setOpen(true);
     setName('');
     setTopic('');
     setProblem('');
@@ -46,13 +42,8 @@ export function ProjectNameSetup({ student, classCode }) {
         projectProblemSolution: problem,
         projectPlannedFeatures: features,
       });
-      toast.success('Đã gửi đề xuất tới giáo viên.');
-      setSentAt(lastProposalAt(classCode, student.id) || new Date().toISOString());
-      setOpen(false);
-      setName('');
-      setTopic('');
-      setProblem('');
-      setFeatures('');
+      toast.info(STUDENT_REQUEST_RECEIVED);
+      setReceived(true);
     } catch (error) {
       toast.error(getErrorMessage(error));
     } finally {
@@ -74,7 +65,7 @@ export function ProjectNameSetup({ student, classCode }) {
           <span className="min-w-0 flex-1">
             <span className="block font-semibold text-slate-800 dark:text-slate-100">Đề xuất sản phẩm cá nhân</span>
             <span className="mt-0.5 block text-sm text-slate-500 dark:text-slate-400">
-              {sentAt ? `Máy này đã gửi đề xuất lúc ${formatDateTime(sentAt)}` : 'Gửi tên và ý tưởng dự án để giáo viên duyệt.'}
+              Gửi tên và ý tưởng dự án để giáo viên duyệt.
             </span>
           </span>
           <ChevronDown className="mt-2 h-4 w-4 shrink-0 text-slate-500 transition group-open:rotate-180" aria-hidden="true" />
@@ -82,7 +73,7 @@ export function ProjectNameSetup({ student, classCode }) {
 
         <form onSubmit={handleSubmit} className="space-y-3 p-4">
           <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
-            Giáo viên duyệt đề xuất và báo kết quả trên lớp. Nếu em đã gửi đề xuất trước đó, gửi lại chỉ được ghi nhận khi giáo viên yêu cầu em sửa. Muốn đổi tên, em báo giáo viên.
+            Giáo viên duyệt đề xuất và báo kết quả trên lớp. Đề xuất gửi lại chỉ được ghi nhận khi giáo viên yêu cầu em sửa. Muốn đổi tên, em báo giáo viên.
           </p>
           <Field label="Tên dự án" required>
             <Input
@@ -128,6 +119,11 @@ export function ProjectNameSetup({ student, classCode }) {
             <Send className="h-4 w-4" />
             Gửi đề xuất dự án
           </Button>
+          {received ? (
+            <p role="status" className="text-sm text-slate-600 dark:text-slate-300">
+              {STUDENT_REQUEST_RECEIVED}
+            </p>
+          ) : null}
         </form>
       </details>
     </div>

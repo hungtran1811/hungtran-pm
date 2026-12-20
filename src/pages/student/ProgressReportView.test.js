@@ -128,6 +128,38 @@ describe('ProgressReportView original pickers', () => {
     }
   });
 
+  it('answers a submission neutrally, keeps the text, and stores no device receipt', async () => {
+    await renderForm();
+    const [done, next] = container.querySelectorAll('textarea');
+    const type = async (area, value) => {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(area, value);
+        area.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    };
+    const submit = async () => {
+      await act(async () => {
+        container.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      });
+    };
+    await type(done, '- Làm trang chủ cho dự án\n- Thêm menu điều hướng\n- Sửa lỗi giao diện');
+    await type(next, '- Làm trang đăng nhập mới\n- Kiểm thử form đăng ký\n- Viết hướng dẫn');
+    await submit();
+    expect(submitProgressReport).toHaveBeenCalledTimes(1);
+    const text = container.textContent;
+    expect(text).toContain('Yêu cầu đã được tiếp nhận để kiểm tra');
+    for (const word of ['Đã gửi', 'đã gửi', 'Đã lưu', 'đã lưu', 'thành công']) expect(text).not.toContain(word);
+    expect(done.value).toContain('Làm trang chủ');
+    expect(Object.keys(localStorage).filter((key) => key.startsWith('hungtran-receipt:'))).toEqual([]);
+
+    await submit();
+    const [first, second] = submitProgressReport.mock.calls.map(([args]) => args.form.operationId);
+    expect(second).toBe(first);
+    await type(done, '- Làm trang chủ cho dự án\n- Thêm menu điều hướng\n- Sửa lỗi giao diện điện thoại');
+    await submit();
+    expect(submitProgressReport.mock.calls[2][0].form.operationId).not.toBe(first);
+  });
+
   it('closes the report form only by class phase', async () => {
     await act(async () => {
       root.render(

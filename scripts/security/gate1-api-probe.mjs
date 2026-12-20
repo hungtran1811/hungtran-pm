@@ -22,6 +22,7 @@ process.env.GCLOUD_PROJECT = PROJECT_ID;
 process.env.APP_CHECK_MODE = 'off';
 
 const { getAdminDb } = await import('../../netlify/functions/_lib/firebaseAdmin.js');
+const { STUDENT_REQUEST_RECEIVED } = await import('../../src/lib/studentPortalDto.js');
 const handlers = {
   'class-context': (await import('../../netlify/functions/class-context.js')).handler,
   'class-roster': (await import('../../netlify/functions/class-roster.js')).handler,
@@ -43,6 +44,7 @@ const PERSONAL_SECRETS = SECRETS.filter((secret) => secret !== 'SECRET-CODE');
 const STATE_WORDS = ['approved', 'pending', 'rejected', 'propose', 'duyệt', 'replay'];
 const MIN_RESPONSE_MS = 600;
 const PROBE_STUDENTS = { a: 'An Probe', p: 'Phuong Probe', r: 'Rang Probe', l: 'Lan Probe', n: 'Nam Probe' };
+const FIXTURE_STATE = { a: 'approved', p: 'pending', r: 'rejected', l: 'legacy', n: 'none' };
 
 async function seed() {
   const db = getAdminDb();
@@ -180,8 +182,48 @@ function sameForEveryState(probe, answers, normalize) {
 function withoutIdentity({ status, text }) {
   const body = JSON.parse(text);
   if (body.student) body.student = { ...body.student, id: '', fullName: '' };
-  if (body.receipt?.at) body.receipt.at = '';
   return JSON.stringify({ status, body });
+}
+
+const NEUTRAL_BODY = JSON.stringify({ message: STUDENT_REQUEST_RECEIVED });
+const STORED_CLAIMS = ['saved', 'persisted', 'createdId', 'reportId', 'receipt', 'replay', 'success', 'Đã gửi', 'Đã lưu', 'thành công'];
+
+function neutralAnswers(probe, answers) {
+  const off = answers.filter(({ status, text }) => status !== 200 || JSON.stringify(JSON.parse(text)) !== NEUTRAL_BODY);
+  const claims = [...new Set(answers.flatMap(({ text }) => STORED_CLAIMS.filter((word) => text.includes(word))))];
+  const lengths = new Set(answers.map(({ text }) => text.length));
+  results.push({
+    probe,
+    expected: '200 + neutral message, no stored claim',
+    actual: `${off.length} off, ${lengths.size} length(s)`,
+    leaked: claims.join(',') || '-',
+    result: off.length === 0 && claims.length === 0 && lengths.size === 1 ? 'PASS' : 'FAIL',
+  });
+}
+
+// Firestore before/after evidence per fixture, printed after the probe table.
+const evidence = [];
+
+async function proposalSnapshot(db, id) {
+  const data = (await db.doc(`students/${id}`).get()).data() || {};
+  return `${data.projectNameStatus || '-'} | ${data.projectNameSubmission || '-'} | ${data.projectName || '-'}`;
+}
+
+async function reportCount(db, id) {
+  const snap = await db.collection('reports').where('studentId', '==', id).get();
+  return snap.docs.filter((row) => row.id !== 'report-secret').length;
+}
+
+function recordEvidence(flow, id, before, after, shouldChange) {
+  const changed = before !== after;
+  evidence.push({ flow, fixture: `${id} (${FIXTURE_STATE[id]})`, before, after, expected: shouldChange ? 'written' : 'unchanged', result: changed === shouldChange ? 'PASS' : 'FAIL' });
+  results.push({
+    probe: `Data ${flow}: ${FIXTURE_STATE[id]} ${shouldChange ? 'written' : 'unchanged'}`,
+    expected: shouldChange ? 'written' : 'unchanged',
+    actual: changed ? 'written' : 'unchanged',
+    leaked: 'n/a',
+    result: changed === shouldChange ? 'PASS' : 'FAIL',
+  });
 }
 
 async function proposalStateProbes(base) {
@@ -196,6 +238,8 @@ async function proposalStateProbes(base) {
     projectProblemSolution: 'Van de va cach giai quyet probe',
     projectPlannedFeatures: 'Tinh nang mot, hai, ba',
   };
+  const db = getAdminDb();
+  const proposalBefore = Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await proposalSnapshot(db, id)])));
   const proposals = [];
   for (const id of ids) {
     proposals.push(await postJson(base, 'student-action', {
@@ -203,38 +247,40 @@ async function proposalStateProbes(base) {
     }));
   }
   sameForEveryState('API state inference: submit-proposal response for every state', proposals, withoutIdentity);
+  neutralAnswers('API W1: submit-proposal answer is neutral for every state', proposals);
   timingFloor('Timing: submit-proposal answers padded for every state', proposals);
-
-  const reports = [];
   for (const id of ids) {
-    reports.push(await postJson(base, 'student-action', {
-      action: 'submit-report', classCode: 'WEB1', studentId: id, studentName: PROBE_STUDENTS[id], operationId: `probe-${id}-0001`,
-      form: { lessonKey: 'L13', progressPercent: 30, stage: 'Xây dựng sản phẩm', status: 'Đang làm', doneToday: 'Lam xong trang chu', nextGoal: 'Lam trang dang nhap' },
-    }));
+    // main stores a proposal only for a first submission or after a rejection.
+    recordEvidence('W1 proposal', id, proposalBefore[id], await proposalSnapshot(db, id), ['r', 'n'].includes(id));
   }
-  sameForEveryState('API state inference: submit-report response for every state', reports, withoutIdentity);
-  timingFloor('Timing: submit-report answers padded for every state', reports);
 
-  const db = getAdminDb();
-  const [approved, pendingDoc, rejected, legacy, fresh] = await Promise.all(
-    ['a', 'p', 'r', 'l', 'n'].map((id) => db.doc(`students/${id}`).get()),
-  );
-  const kept = approved.get('projectNameStatus') === 'approved'
-    && approved.get('projectNameSubmission') === 'DuAnBiMat'
-    && approved.get('projectName') === 'DuAnBiMat'
-    && pendingDoc.get('projectNameStatus') === 'pending'
-    && pendingDoc.get('projectNameSubmission') === 'TenCho'
-    && legacy.get('projectName') === 'Legacy app'
-    && !legacy.get('projectNameStatus');
-  results.push({ probe: 'Data: approved, pending and legacy proposals untouched by resubmission', expected: 'unchanged', actual: kept ? 'unchanged' : 'changed', leaked: 'n/a', result: kept ? 'PASS' : 'FAIL' });
-  const stored = [rejected, fresh].every((snap) => snap.get('projectNameStatus') === 'pending' && snap.get('projectNameSubmission') === 'Ten moi tu probe');
-  results.push({ probe: 'Data: rejected and new proposals stored as pending (main rule)', expected: 'pending', actual: stored ? 'pending' : 'other', leaked: 'n/a', result: stored ? 'PASS' : 'FAIL' });
-  const reportOwners = (await db.collection('reports').get()).docs
-    .filter((snap) => snap.id !== 'report-secret')
-    .map((snap) => snap.get('studentId'))
-    .sort();
-  const onlyApproved = reportOwners.join(',') === 'a';
-  results.push({ probe: 'Data: report stored only for the approved project name', expected: 'a', actual: reportOwners.join(',') || 'none', leaked: 'n/a', result: onlyApproved ? 'PASS' : 'FAIL' });
+  const reportForm = { lessonKey: 'L13', progressPercent: 30, stage: 'Xây dựng sản phẩm', status: 'Đang làm', doneToday: 'Lam xong trang chu', nextGoal: 'Lam trang dang nhap' };
+  const sendReport = (id, form = reportForm) => postJson(base, 'student-action', {
+    action: 'submit-report', classCode: 'WEB1', studentId: id, studentName: PROBE_STUDENTS[id], operationId: `probe-${id}-0001`, form,
+  });
+  const reportBefore = Object.fromEntries(await Promise.all(ids.map(async (id) => [id, String(await reportCount(db, id))])));
+  const reports = [];
+  for (const id of ids) reports.push(await sendReport(id));
+  sameForEveryState('API state inference: submit-report response for every state', reports, withoutIdentity);
+  neutralAnswers('API W2: submit-report answer is neutral for every state', reports);
+  timingFloor('Timing: submit-report answers padded for every state', reports);
+  for (const id of ids) {
+    recordEvidence('W2 report', id, `${reportBefore[id]} report(s)`, `${await reportCount(db, id)} report(s)`, id === 'a');
+  }
+
+  const retryBefore = { a: await reportCount(db, 'a'), n: await reportCount(db, 'n') };
+  const retries = [];
+  for (const id of ['a', 'n']) {
+    retries.push(await sendReport(id));
+    retries.push(await sendReport(id, { ...reportForm, doneToday: 'Noi dung khac lan dau' }));
+  }
+  neutralAnswers('API W2: same and different resend of one operation answer neutrally, no 409', [...reports.slice(0, 1), ...retries]);
+  for (const id of ['a', 'n']) {
+    recordEvidence('W2 resend', id, `${retryBefore[id]} report(s)`, `${await reportCount(db, id)} report(s)`, false);
+  }
+  const stored = (await db.collection('reports').where('studentId', '==', 'a').get()).docs.filter((row) => row.id !== 'report-secret');
+  const firstKept = stored.length === 1 && stored[0].get('doneToday') === reportForm.doneToday;
+  results.push({ probe: 'Data W2 resend: first stored content kept', expected: 'first content', actual: firstKept ? 'first content' : 'changed', leaked: 'n/a', result: firstKept ? 'PASS' : 'FAIL' });
 }
 
 async function classDocProbe(probe, expected, path, token) {
@@ -342,6 +388,8 @@ try {
 }
 
 console.table(results);
+console.log('Firestore before/after per fixture (status | submission | projectName, or report count):');
+console.table(evidence);
 const failed = results.filter((row) => row.result !== 'PASS');
 console.log(`${results.length - failed.length}/${results.length} probes passed`);
 process.exit(failed.length ? 1 : 0);

@@ -38,6 +38,9 @@ const SECRETS = [
 // classes/{id} is readable for open classes as on main; studentAccessCode is the class alias students
 // type, not personal data, so only per-student secrets apply to that document.
 const PERSONAL_SECRETS = SECRETS.filter((secret) => secret !== 'SECRET-SMOKE');
+const NEUTRAL_ANSWER = 'Yêu cầu đã được tiếp nhận để kiểm tra';
+const STORED_CLAIMS = ['saved', 'persisted', 'createdId', 'reportId', 'receipt', 'replay', 'success', 'Đã gửi', 'Đã lưu', 'thành công'];
+const STORED_CLAIMS_UI = ['Đã gửi', 'đã gửi', 'Đã lưu', 'đã lưu', 'thành công'];
 const REPORT_DONE = '- Làm xong trang chủ smoke\n- Thêm menu điều hướng\n- Sửa lỗi giao diện điện thoại';
 const REPORT_NEXT = '- Làm trang đăng nhập\n- Kiểm thử form đăng ký\n- Viết hướng dẫn sử dụng';
 // Labels the pre-remediation UI used to reveal proposal state.
@@ -57,6 +60,7 @@ process.env.GCLOUD_PROJECT = PROJECT_ID;
 process.env.APP_CHECK_MODE = 'off';
 
 const { getAdminDb } = await import('../../netlify/functions/_lib/firebaseAdmin.js');
+const { STUDENT_REQUEST_RECEIVED } = await import('../../src/lib/studentPortalDto.js');
 const results = [];
 const check = (name, pass, detail = '') => results.push({ check: name, result: pass ? 'PASS' : 'FAIL', detail: String(detail).slice(0, 120) });
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -249,8 +253,10 @@ class Page {
   }
 
   async goto(url) {
+    // Without the marker, readyState of the page being left can satisfy the wait.
+    await this.eval('window.__smokeLeaving = true').catch(() => {});
     await this.send('Page.navigate', { url });
-    await this.waitFor('document.readyState === "complete"');
+    await this.waitFor('!window.__smokeLeaving && document.readyState === "complete"');
   }
 
   async waitFor(expression, timeoutMs = 20000) {
@@ -308,29 +314,31 @@ function findLeaks(text, words = [...SECRETS, ...STATE_WORDS]) {
 }
 
 async function pickStudent(page, fullName) {
-  await page.waitText(fullName);
+  // The header also shows the current student's name; wait for the roster button itself.
+  await page.waitFor(`[...document.querySelectorAll('button')].some((node) => node.innerText && node.innerText.includes(${JSON.stringify(fullName)}))`);
   const clicked = await page.clickText(fullName, 'button');
   if (!clicked) throw new Error(`Roster button not found for ${fullName}`);
   await page.waitText(`Xin chào, ${fullName}!`);
 }
 
-async function projectPageText(page, fullName) {
-  await page.goto(`${APP}/c/${CLASS}/project`);
-  await page.waitText('Đề xuất sản phẩm cá nhân');
-  await page.waitText('Viết báo cáo');
-  await page.waitText('Bài 3: Demo sản phẩm');
-  await sleep(800);
-  return (await page.text()).split(fullName).join('<TEN>');
-}
-
-async function openProjectAs(page, id) {
+// One browser context per student, like one device per student. Every full page load leaves a Listen
+// request open on the HTTP/1.1 emulator, so after about six loads in one context the Firestore client
+// stalls ("Could not reach Cloud Firestore backend"). The same stall happens on 021e15b.
+async function openProjectAs(openDevice, id) {
+  const page = await openDevice();
   await page.goto(`${APP}/c/${CLASS}`);
-  await page.waitText('Đổi tên');
-  await page.clickText('Đổi tên', 'button');
   await pickStudent(page, STUDENTS[id].fullName);
   await page.goto(`${APP}/c/${CLASS}/project`);
-  await page.waitText('Gửi báo cáo');
+  for (const text of [STUDENTS[id].fullName, 'Đề xuất sản phẩm cá nhân', 'Gửi báo cáo', 'Bài 3: Demo sản phẩm']) {
+    await page.waitText(text);
+  }
   await sleep(800);
+  return page;
+}
+
+async function projectPageText(page, fullName) {
+  await sleep(800);
+  return (await page.text()).split(fullName).join('<TEN>');
 }
 
 const REPORT_BUTTON = `[...document.querySelectorAll('form button[type="submit"]')].find((b) => b.innerText.includes('Gửi báo cáo'))`;
@@ -350,17 +358,33 @@ async function submitReport(page) {
   if (!filled) throw new Error('Report form not found');
   await sleep(300);
   await page.eval(`${REPORT_BUTTON}.click()`);
-  await page.waitText('Đã gửi báo cáo.', 15000);
+  await page.waitText(NEUTRAL_ANSWER, 15000);
   await sleep(500);
 }
 
 function normalizedAction(call) {
   if (!call) return 'missing';
-  const body = JSON.parse(call.body);
-  return JSON.stringify({ status: call.status, body: { ...body, receipt: { ...body.receipt, at: '' } } });
+  return JSON.stringify({ status: call.status, body: JSON.parse(call.body) });
 }
 
-async function run(page, network) {
+// Proposal and report answers must be the neutral message and nothing that hints at a stored write.
+function checkNeutralAnswer(label, bodies) {
+  const expected = JSON.stringify({ status: 200, body: { message: STUDENT_REQUEST_RECEIVED } });
+  const claims = [...new Set(bodies.flatMap((body) => STORED_CLAIMS.filter((word) => body.includes(word))))];
+  check(label, bodies.length > 0 && bodies.every((body) => body === expected) && claims.length === 0, claims.join(',') || bodies[0]);
+}
+
+function storedClaimsIn(text) {
+  return STORED_CLAIMS_UI.filter((word) => text.includes(word));
+}
+
+async function deviceReceiptKinds(page) {
+  return page.eval(`Object.keys(localStorage)
+    .filter((key) => key.startsWith('hungtran-receipt:'))
+    .flatMap((key) => { try { return JSON.parse(localStorage.getItem(key)).map((row) => row.kind); } catch { return ['unreadable']; } })`);
+}
+
+async function run(page) {
   // 1. Class code entry + name pick (no login).
   await page.goto(`${APP}/`);
   await page.waitFor('document.querySelector(\'input[placeholder^="GB25"]\')');
@@ -392,6 +416,8 @@ async function run(page, network) {
     await page.waitText('Truy tìm gián điệp', 10000).catch(() => {});
     check('Student: Spy join opens the game view', await page.eval('location.search.includes("spy=spy-smoke")'), await page.screenshot('02c-spy-view'));
   }
+  // The teacher closes the session, so later pages do not keep Spy listeners open on the emulator.
+  await getAdminDb().doc(`classes/${CLASS}`).update({ activeSpySessionId: null });
 
   // 2. Public lessons still work.
   await page.goto(`${APP}/c/${CLASS}/lessons`);
@@ -403,18 +429,15 @@ async function run(page, network) {
   })].join(' ')`);
   check('Student lessons: public lesson content renders', lessonBody.includes('Nội dung công khai.'), await page.screenshot('03-lessons'));
   check('Student lessons: no private data', findLeaks(lessonsText).length === 0, findLeaks(lessonsText).join(',') || 'clean');
+}
 
+async function runProject(openDevice, network) {
   // 3. Project page identical for approved / pending / no proposal.
   const projectTexts = {};
-  projectTexts.approved = await projectPageText(page, STUDENTS['sv-a'].fullName);
-  await page.screenshot('04-project-approved');
-  for (const id of ['sv-b', 'sv-c']) {
-    await page.goto(`${APP}/c/${CLASS}`);
-    await page.waitText('Đổi tên');
-    await page.clickText('Đổi tên', 'button');
-    await pickStudent(page, STUDENTS[id].fullName);
+  for (const [id, shot] of [['sv-a', '04-project-approved'], ['sv-b', '05-project-pending'], ['sv-c', '05-project-none']]) {
+    const page = await openProjectAs(openDevice, id);
     projectTexts[STUDENTS[id].state] = await projectPageText(page, STUDENTS[id].fullName);
-    await page.screenshot(`05-project-${STUDENTS[id].state}`);
+    await page.screenshot(shot);
   }
   for (const [state, text] of Object.entries(projectTexts)) writeFileSync(join(OUT, `project-${state}.txt`), text);
   const variants = new Set(Object.values(projectTexts));
@@ -424,15 +447,10 @@ async function run(page, network) {
 
   // 4. Resubmitting as the approved student keeps the approved name; response matches a new student.
   const proposalBodies = [];
+  const proposalClaims = [];
+  const receiptKinds = [];
   for (const id of ['sv-c', 'sv-a']) {
-    if (id === 'sv-a') {
-      await page.goto(`${APP}/c/${CLASS}`);
-      await page.waitText('Đổi tên');
-      await page.clickText('Đổi tên', 'button');
-      await pickStudent(page, STUDENTS[id].fullName);
-      await page.goto(`${APP}/c/${CLASS}/project`);
-      await page.waitText('Đề xuất sản phẩm cá nhân');
-    }
+    const page = await openProjectAs(openDevice, id);
     const before = network.length;
     await page.fill('details form input[placeholder^="Ví dụ: Website"]', 'Website thư viện smoke');
     await page.fill('details form input[placeholder^="Ví dụ: Quản lý"]', 'Quản lý sách');
@@ -447,13 +465,17 @@ async function run(page, network) {
       return true;
     })()`);
     await page.clickText('Gửi đề xuất dự án', 'details form button');
-    await page.waitText('Đã gửi đề xuất tới giáo viên.');
+    await page.waitText(NEUTRAL_ANSWER);
     await sleep(500);
+    proposalClaims.push(...storedClaimsIn(await page.text()));
     const call = network.slice(before).find((row) => row.url.includes('student-action'));
     proposalBodies.push(normalizedAction(call));
+    receiptKinds.push(...await deviceReceiptKinds(page));
     await page.screenshot(`06-proposal-${STUDENTS[id].state}`);
   }
   check('Student proposal: same response for new and approved student', proposalBodies[0] !== 'missing' && proposalBodies[0] === proposalBodies[1], proposalBodies[0]);
+  checkNeutralAnswer('Student proposal: response is the neutral message, no stored claim', proposalBodies);
+  check('Student proposal UI: no "sent/saved" confirmation after submitting', proposalClaims.length === 0, proposalClaims.join(',') || 'neutral');
   const db = getAdminDb();
   const approvedDoc = (await db.doc('students/sv-a').get()).data();
   const noneDoc = (await db.doc('students/sv-c').get()).data();
@@ -462,19 +484,33 @@ async function run(page, network) {
 
   // 4b. Reports: one answer for every student; only the approved project name stores a report.
   const reportBodies = [];
+  const reportClaims = {};
+  const reportTimes = [];
+  let page;
   for (const id of ['sv-a', 'sv-c']) {
-    await openProjectAs(page, id);
+    page = await openProjectAs(openDevice, id);
     const before = network.length;
+    const started = Date.now();
     await submitReport(page);
+    reportTimes.push(Date.now() - started);
+    reportClaims[STUDENTS[id].state] = storedClaimsIn(await page.text());
     reportBodies.push(normalizedAction(network.slice(before).find((row) => row.url.includes('student-action'))));
+    receiptKinds.push(...await deviceReceiptKinds(page));
     await page.screenshot(`06b-report-${STUDENTS[id].state}`);
   }
   check('Student report: same response for approved and not-yet-approved student', reportBodies[0] !== 'missing' && reportBodies[0] === reportBodies[1], reportBodies[0]);
-  const reportOwners = (await db.collection('reports').get()).docs
-    .filter((snap) => snap.id !== 'report-secret')
-    .map((snap) => snap.get('studentId'))
-    .sort();
+  checkNeutralAnswer('Student report: response is the neutral message, no saved field or report id', reportBodies);
+  check(
+    'Student report UI: no "sent/saved" confirmation for either student',
+    Object.values(reportClaims).every((claims) => claims.length === 0),
+    JSON.stringify(reportClaims),
+  );
+  check('Student report: both submissions take the padded time (>= 600 ms)', reportTimes.every((ms) => ms >= 600), reportTimes.map((ms) => `${ms} ms`).join(', '));
+  check('Student devices: no proposal or report receipt in localStorage', !receiptKinds.some((kind) => ['proposal', 'report', 'unreadable'].includes(kind)), receiptKinds.join(',') || 'none');
+  const storedReports = (await db.collection('reports').get()).docs.filter((snap) => snap.id !== 'report-secret');
+  const reportOwners = storedReports.map((snap) => snap.get('studentId')).sort();
   check('Data: report stored only for the approved project name', reportOwners.join(',') === 'sv-a', reportOwners.join(',') || 'none');
+  const newReportPath = storedReports[0] ? `reports/${storedReports[0].id}` : 'reports/missing';
 
   // 5. Every function response the portal received is free of private data.
   const networkWords = [...SECRETS, 'approved', 'pending', 'rejected'];
@@ -495,7 +531,7 @@ async function run(page, network) {
       const r = await fetch(base + ':runQuery', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ structuredQuery: { from: [{ collectionId: 'students' }], where: { fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value: { stringValue: value } } } } }) });
       return ['query students ' + field + '==' + value, r.status, await r.text()];
     };
-    return [await doc('students/sv-a'), await doc('students/sv-b'), await doc('reports/report-secret'), await doc('classes/${CLASS}'), await query('projectNameStatus', 'approved'), await query('classId', '${CLASS}')];
+    return [await doc('students/sv-a'), await doc('students/sv-b'), await doc('reports/report-secret'), await doc(${JSON.stringify(newReportPath)}), await doc('classes/${CLASS}'), await query('projectNameStatus', 'approved'), await query('classId', '${CLASS}')];
   })()`);
   for (const [label, status, body] of direct) {
     if (label === `classes/${CLASS}`) {
@@ -564,7 +600,12 @@ async function openIsolatedPage() {
   await browserSession.open();
   const { browserContextId } = await browserSession.send('Target.createBrowserContext');
   const { targetId } = await browserSession.send('Target.createTarget', { url: 'about:blank', browserContextId });
-  return preparePage(new Page(`ws://127.0.0.1:${CDP_PORT}/devtools/page/${targetId}`));
+  const page = await preparePage(new Page(`ws://127.0.0.1:${CDP_PORT}/devtools/page/${targetId}`));
+  page.dispose = async () => {
+    await browserSession.send('Target.disposeBrowserContext', { browserContextId }).catch(() => {});
+    browserSession.ws.close();
+  };
+  return page;
 }
 
 mkdirSync(OUT, { recursive: true });
@@ -595,24 +636,33 @@ try {
       consoleErrors.push(String(msg.params.exceptionDetails?.exception?.description || msg.params.exceptionDetails?.text).slice(0, 300));
     }
   };
-  page.listeners.push(captureConsole);
-  page.listeners.push(async (msg) => {
+  const captureNetwork = (target) => async (msg) => {
     if (msg.method === 'Network.responseReceived' && msg.params.response.url.includes('/.netlify/functions/')) {
       responses.set(msg.params.requestId, { url: msg.params.response.url, status: msg.params.response.status });
     }
     if (msg.method === 'Network.loadingFinished' && responses.has(msg.params.requestId)) {
       const meta = responses.get(msg.params.requestId);
       try {
-        const { body } = await page.send('Network.getResponseBody', { requestId: msg.params.requestId });
+        const { body } = await target.send('Network.getResponseBody', { requestId: msg.params.requestId });
         network.push({ ...meta, body });
       } catch {
         // body evicted
       }
     }
-  });
+  };
+  page.listeners.push(captureConsole, captureNetwork(page));
   let active = page;
   try {
-    await run(page, network);
+    await run(page);
+    await page.goto('about:blank');
+    const openDevice = async () => {
+      if (active !== page) await active.dispose();
+      active = await openIsolatedPage();
+      active.listeners.push(captureConsole, captureNetwork(active));
+      return active;
+    };
+    await runProject(openDevice, network);
+    await active.dispose();
     active = await openIsolatedPage();
     active.listeners.push(captureConsole);
     await runAdmin(active);

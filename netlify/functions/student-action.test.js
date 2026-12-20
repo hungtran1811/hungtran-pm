@@ -43,6 +43,16 @@ vi.mock('./_lib/submissionValidate.js', () => ({
 }));
 
 import { handler } from './student-action.js';
+import { STUDENT_REQUEST_RECEIVED } from '../../src/lib/studentPortalDto.js';
+
+// Nothing in a proposal or report answer may claim or hint that data was stored.
+const STORED_CLAIMS = ['saved', 'persisted', 'createdId', 'reportId', 'receipt', 'replay', 'success', 'Đã gửi', 'Đã lưu', 'thành công'];
+
+function expectNeutral(res) {
+  expect(res.statusCode).toBe(200);
+  expect(JSON.parse(res.body)).toEqual({ message: STUDENT_REQUEST_RECEIVED });
+  for (const word of STORED_CLAIMS) expect(res.body).not.toContain(word);
+}
 
 const STATES = {
   approved: { projectNameStatus: 'approved', projectName: 'TenDaDuyet', projectNameSubmission: 'TenDaDuyet' },
@@ -96,6 +106,7 @@ describe('student-action does not reveal proposal state', () => {
       for (const word of ['approved', 'pending', 'rejected', 'duyệt', 'TenDaDuyet', 'TenDangCho', 'LyDoRieng', 'Legacy']) {
         expect(res.body).not.toContain(word);
       }
+      expectNeutral(res);
       answers.add(normalized(res));
     }
     expect(answers.size).toBe(1);
@@ -147,7 +158,8 @@ describe('student-action does not reveal proposal state', () => {
         operationId: `op-${id}-12345`,
         form: REPORT_FORM,
       });
-      for (const word of ['approved', 'pending', 'duyệt', 'TenDaDuyet', 'replay']) expect(res.body).not.toContain(word);
+      for (const word of ['approved', 'pending', 'duyệt', 'TenDaDuyet']) expect(res.body).not.toContain(word);
+      expectNeutral(res);
       answers.add(normalized(res));
     }
     expect(answers.size).toBe(1);
@@ -162,8 +174,11 @@ describe('student-action does not reveal proposal state', () => {
     });
     const answers = new Set();
     for (const id of ['approved', 'none']) {
-      answers.add(normalized(await send(id, REPORT_FORM)));
-      answers.add(normalized(await send(id, { ...REPORT_FORM, doneToday: 'Nội dung khác hẳn lần đầu' })));
+      for (const form of [REPORT_FORM, REPORT_FORM, { ...REPORT_FORM, doneToday: 'Nội dung khác hẳn lần đầu' }]) {
+        const res = await send(id, form);
+        expectNeutral(res);
+        answers.add(normalized(res));
+      }
     }
     expect(answers.size).toBe(1);
     const stored = Object.values(store.reports);

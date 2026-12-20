@@ -14,8 +14,7 @@ vi.mock('./ProjectProductLinks.jsx', () => ({
   ProjectLinksReadonly: () => null,
 }));
 vi.mock('./ProgressReportHistory.jsx', () => ({
-  ProgressReportHistory: () =>
-    createElement('details', null, createElement('summary', null, 'Đã gửi 0 báo cáo')),
+  ProgressReportHistory: () => createElement('p', null, 'Lịch sử báo cáo'),
 }));
 vi.mock('./ProjectSubmissionGuide.jsx', () => ({
   GUIDE_SECTIONS: { overview: 'overview' },

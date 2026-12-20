@@ -11,6 +11,7 @@ import {
   namesMatchStudent,
   reportDocId,
 } from './_lib/studentCommands.js';
+import { STUDENT_REQUEST_RECEIVED } from '../../src/lib/studentPortalDto.js';
 import { checkRateLimit } from './_lib/rateLimit.js';
 import { clientIp, json, parseJsonBody, preflight } from './_lib/http.js';
 import { logFunctionError } from './_lib/functionLog.js';
@@ -78,9 +79,7 @@ export async function handler(event) {
         });
       }
       await padResponse(startedAt);
-      return json(200, {
-        receipt: { kind: 'proposal', at: new Date().toISOString(), summary: 'Đã gửi đề xuất dự án' },
-      });
+      return json(200, { message: STUDENT_REQUEST_RECEIVED });
     }
 
     if (action === 'update-links') {
@@ -107,7 +106,6 @@ export async function handler(event) {
     const operation = assertOperationId(body.operationId);
     if (!operation.ok) return json(400, { error: operation.error });
     const reportRef = db.collection('reports').doc(reportDocId(student.id, operation.operationId));
-    let lessonKey = '';
     await db.runTransaction(async (tx) => {
       const freshSnap = await tx.get(studentRef);
       const existingSnap = await tx.get(reportRef);
@@ -120,7 +118,6 @@ export async function handler(event) {
         existing,
       });
       if (!plan.ok) throw fail(plan.status, plan.error);
-      lessonKey = plan.report.lessonKey;
       if (plan.skip || plan.replay) return;
       tx.set(reportRef, {
         ...plan.report,
@@ -143,14 +140,7 @@ export async function handler(event) {
       });
     });
     await padResponse(startedAt);
-    return json(200, {
-      receipt: {
-        kind: 'report',
-        at: new Date().toISOString(),
-        lessonKey,
-        summary: 'Đã gửi báo cáo tiến độ',
-      },
-    });
+    return json(200, { message: STUDENT_REQUEST_RECEIVED });
   } catch (error) {
     if (error.status) return json(error.status, { error: error.message });
     logFunctionError('student-action', 'STUDENT_ACTION_FAILED', error);

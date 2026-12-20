@@ -19,8 +19,6 @@ import { toReportModel } from '../models/index.js';
 import { dateKey } from '../lib/firestore.js';
 import { validateProjectLinks } from '../lib/projectLinks.js';
 import { postStudentAction } from '../services/studentGate.service.js';
-import { rememberReceipt } from '../lib/studentDeviceReceipts.js';
-
 function reportsRef() {
   return collection(appDb(), 'reports');
 }
@@ -165,8 +163,8 @@ async function writeProgressReport({ student, classDoc, form }) {
       other: form.projectOtherUrl,
     },
   });
-  if (result.receipt) rememberReceipt(classDoc.classCode, student.id, result.receipt);
-  return result.receipt?.lessonKey || form.lessonKey;
+  // No device receipt: the neutral answer is not evidence that the report was stored.
+  return result.message;
 }
 
 export async function deleteProgressReportsAsAdmin(reports = [], { student, remainingReports = [] } = {}) {
