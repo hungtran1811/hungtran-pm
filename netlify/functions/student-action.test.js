@@ -73,7 +73,10 @@ function normalized(res) {
   return JSON.stringify({ status: res.statusCode, body });
 }
 
+const REPORT_FORM = { lessonKey: 'L13', progressPercent: 40, stage: 'Xây dựng sản phẩm', status: 'Đang làm', doneToday: 'Làm xong trang chủ', nextGoal: 'Làm trang đăng nhập' };
+
 beforeEach(() => {
+  process.env.STUDENT_ACTION_MIN_RESPONSE_MS = '0';
   store.writes = [];
   store.reports = {};
   store.classes = {
@@ -99,17 +102,17 @@ describe('student-action does not reveal proposal state', () => {
     expect([...answers][0]).toContain('"status":200');
   });
 
-  it('never overwrites an approved or legacy project name', async () => {
-    for (const id of ['approved', 'legacy']) {
+  it('never overwrites an approved, legacy, or pending proposal', async () => {
+    for (const id of ['approved', 'legacy', 'pending']) {
       const before = { ...store.students[id] };
       await call({ action: 'submit-proposal', classCode: 'WEB1', studentId: id, studentName: `Hoc Sinh ${id}`, form: PROPOSAL });
       expect(store.students[id]).toEqual(before);
     }
-    expect(store.writes.filter((row) => ['approved', 'legacy'].includes(row.id))).toEqual([]);
+    expect(store.writes.filter((row) => ['approved', 'legacy', 'pending'].includes(row.id))).toEqual([]);
   });
 
-  it('stores the proposal for pending, rejected, and new students', async () => {
-    for (const id of ['pending', 'rejected', 'none']) {
+  it('stores the proposal only for rejected and new students, as on main', async () => {
+    for (const id of ['rejected', 'none']) {
       await call({ action: 'submit-proposal', classCode: 'WEB1', studentId: id, studentName: `Hoc Sinh ${id}`, form: PROPOSAL });
       expect(store.students[id].projectNameStatus).toBe('pending');
       expect(store.students[id].projectNameSubmission).toBe('Website thư viện');
@@ -133,7 +136,7 @@ describe('student-action does not reveal proposal state', () => {
     expect(answers.size).toBe(1);
   });
 
-  it('accepts submit-report identically for every proposal state', async () => {
+  it('answers submit-report identically but stores it only for an approved project name', async () => {
     const answers = new Set();
     for (const id of Object.keys(STATES)) {
       const res = await call({
@@ -142,13 +145,45 @@ describe('student-action does not reveal proposal state', () => {
         studentId: id,
         studentName: `Hoc Sinh ${id}`,
         operationId: `op-${id}-12345`,
-        form: { lessonKey: 'L13', progressPercent: 40, stage: 'Xây dựng sản phẩm', status: 'Đang làm', doneToday: 'Làm xong trang chủ', nextGoal: 'Làm trang đăng nhập' },
+        form: REPORT_FORM,
       });
-      for (const word of ['approved', 'pending', 'duyệt', 'TenDaDuyet']) expect(res.body).not.toContain(word);
+      for (const word of ['approved', 'pending', 'duyệt', 'TenDaDuyet', 'replay']) expect(res.body).not.toContain(word);
       answers.add(normalized(res));
     }
     expect(answers.size).toBe(1);
     expect([...answers][0]).toContain('"status":200');
-    expect(Object.keys(store.reports)).toHaveLength(Object.keys(STATES).length);
+    expect(Object.values(store.reports).map((row) => row.studentId)).toEqual(['approved']);
+    expect(store.writes.filter((row) => row.col === 'students').map((row) => row.id)).toEqual(['approved']);
+  });
+
+  it('answers a reused report operation like a first one, even with different content', async () => {
+    const send = (id, form) => call({
+      action: 'submit-report', classCode: 'WEB1', studentId: id, studentName: `Hoc Sinh ${id}`, operationId: 'op-reused-12345', form,
+    });
+    const answers = new Set();
+    for (const id of ['approved', 'none']) {
+      answers.add(normalized(await send(id, REPORT_FORM)));
+      answers.add(normalized(await send(id, { ...REPORT_FORM, doneToday: 'Nội dung khác hẳn lần đầu' })));
+    }
+    expect(answers.size).toBe(1);
+    const stored = Object.values(store.reports);
+    expect(stored).toHaveLength(1);
+    expect(stored[0].doneToday).toBe(REPORT_FORM.doneToday);
+  });
+
+  it('pads proposal and report answers to the same floor whether or not anything is written', async () => {
+    process.env.STUDENT_ACTION_MIN_RESPONSE_MS = '60';
+    const timed = async (body) => {
+      const started = Date.now();
+      await call(body);
+      return Date.now() - started;
+    };
+    const durations = [
+      await timed({ action: 'submit-proposal', classCode: 'WEB1', studentId: 'pending', studentName: 'Hoc Sinh pending', form: PROPOSAL }),
+      await timed({ action: 'submit-proposal', classCode: 'WEB1', studentId: 'none', studentName: 'Hoc Sinh none', form: PROPOSAL }),
+      await timed({ action: 'submit-report', classCode: 'WEB1', studentId: 'none', studentName: 'Hoc Sinh none', operationId: 'op-pad-none-1', form: REPORT_FORM }),
+      await timed({ action: 'submit-report', classCode: 'WEB1', studentId: 'approved', studentName: 'Hoc Sinh approved', operationId: 'op-pad-ok-1', form: REPORT_FORM }),
+    ];
+    for (const ms of durations) expect(ms).toBeGreaterThanOrEqual(55);
   });
 });

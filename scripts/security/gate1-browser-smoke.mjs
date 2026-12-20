@@ -35,6 +35,11 @@ const SECRETS = [
   'DuAnBiMat', 'ChuDeRieng', 'GhiChuAdmin', 'repo-bi-mat', 'NoiDungBaoCaoBiMat', 'report-secret',
   'TenDangCho', 'SECRET-SMOKE', '73%', 'currentProgressPercent', 'projectStep', 'canSubmit',
 ];
+// classes/{id} is readable for open classes as on main; studentAccessCode is the class alias students
+// type, not personal data, so only per-student secrets apply to that document.
+const PERSONAL_SECRETS = SECRETS.filter((secret) => secret !== 'SECRET-SMOKE');
+const REPORT_DONE = '- Làm xong trang chủ smoke\n- Thêm menu điều hướng\n- Sửa lỗi giao diện điện thoại';
+const REPORT_NEXT = '- Làm trang đăng nhập\n- Kiểm thử form đăng ký\n- Viết hướng dẫn sử dụng';
 // Labels the pre-remediation UI used to reveal proposal state.
 const STATE_WORDS = [
   'Đã duyệt', 'Chờ duyệt', 'Chưa gửi đề xuất', 'Đang làm sản phẩm', 'Đề xuất đã được duyệt', 'Chưa có tên dự án được duyệt',
@@ -78,7 +83,7 @@ async function seed() {
       classCode: CLASS, className: 'Lớp Smoke', status: 'active', hidden: false, finalMode: 'project',
       curriculumPhase: 'final', curriculumProgramId: 'web-smoke', curriculumCurrentSession: 3,
       curriculumExerciseVisibleSessions: [1, 2, 3], studentAccessCode: 'SECRET-SMOKE', createdAt: new Date(),
-      activeSpySessionId: 'spy-smoke',
+      activeSpySessionId: null,
     }),
     db.doc('spySessions/spy-smoke').set({
       classCode: CLASS, status: 'lobby', mode: 'classic', presentStudentIds: Object.keys(STUDENTS), createdAt: new Date(),
@@ -106,7 +111,7 @@ async function seed() {
     db.doc('reports/report-secret').set({
       classId: CLASS, classCode: CLASS, studentId: 'sv-a', studentName: STUDENTS['sv-a'].fullName,
       projectName: 'DuAnBiMat', progressPercent: 73, stage: 'Kiểm thử sản phẩm', status: 'Cần hỗ trợ',
-      doneToday: 'NoiDungBaoCaoBiMat', nextGoal: 'Mục tiêu riêng tư', lessonKey: 'L03', source: 'student-form',
+      doneToday: 'NoiDungBaoCaoBiMat', nextGoal: 'Mục tiêu riêng tư', lessonKey: 'L02', source: 'student-form',
       submittedAt: new Date(), createdAt: new Date(), submittedDateKey: '2026-12-20',
     }),
   ]);
@@ -318,6 +323,43 @@ async function projectPageText(page, fullName) {
   return (await page.text()).split(fullName).join('<TEN>');
 }
 
+async function openProjectAs(page, id) {
+  await page.goto(`${APP}/c/${CLASS}`);
+  await page.waitText('Đổi tên');
+  await page.clickText('Đổi tên', 'button');
+  await pickStudent(page, STUDENTS[id].fullName);
+  await page.goto(`${APP}/c/${CLASS}/project`);
+  await page.waitText('Gửi báo cáo');
+  await sleep(800);
+}
+
+const REPORT_BUTTON = `[...document.querySelectorAll('form button[type="submit"]')].find((b) => b.innerText.includes('Gửi báo cáo'))`;
+
+async function submitReport(page) {
+  const filled = await page.eval(`(() => {
+    const button = ${REPORT_BUTTON};
+    if (!button) return false;
+    const areas = button.closest('form').querySelectorAll('textarea');
+    const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+    [${JSON.stringify(REPORT_DONE)}, ${JSON.stringify(REPORT_NEXT)}].forEach((value, index) => {
+      set.call(areas[index], value);
+      areas[index].dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    return true;
+  })()`);
+  if (!filled) throw new Error('Report form not found');
+  await sleep(300);
+  await page.eval(`${REPORT_BUTTON}.click()`);
+  await page.waitText('Đã gửi báo cáo.', 15000);
+  await sleep(500);
+}
+
+function normalizedAction(call) {
+  if (!call) return 'missing';
+  const body = JSON.parse(call.body);
+  return JSON.stringify({ status: call.status, body: { ...body, receipt: { ...body.receipt, at: '' } } });
+}
+
 async function run(page, network) {
   // 1. Class code entry + name pick (no login).
   await page.goto(`${APP}/`);
@@ -335,10 +377,15 @@ async function run(page, network) {
   check('Student home: name pick works, lessons summary visible', homeText.includes('Hành trình học tập') && homeText.includes('3/14'), await page.screenshot('02-home-approved'));
   check('Student home: no progress, report, project name, link, or state', findLeaks(homeText).length === 0, findLeaks(homeText).join(',') || 'clean');
 
-  // Existing mini-game entry on main: the class-level Spy pointer still reaches the portal.
-  await page.waitText('Truy tìm gián điệp đang diễn ra', 15000).catch(() => {});
-  const spyBanner = (await page.text()).includes('Truy tìm gián điệp đang diễn ra');
-  check('Student home: Spy join banner still appears', spyBanner, await page.screenshot('02b-spy-banner'));
+  // Mini-game entry as on main: the teacher opens a Spy session and the class-level pointer reaches
+  // the open portal through the live class document, not the 30 s context refresh.
+  await sleep(1500);
+  const spyStarted = Date.now();
+  await getAdminDb().doc(`classes/${CLASS}`).update({ activeSpySessionId: 'spy-smoke' });
+  const spyBanner = await page.waitText('Truy tìm gián điệp đang diễn ra', 10000).then(() => true).catch(() => false);
+  const spyMs = Date.now() - spyStarted;
+  await page.screenshot('02b-spy-banner');
+  check('Student home: Spy banner appears in realtime after the session opens (<= 5 s)', spyBanner && spyMs <= 5000, `${spyMs} ms`);
   if (spyBanner) {
     await page.clickText('Tham gia', 'button');
     await page.waitFor('location.search.includes("spy=spy-smoke")', 10000).catch(() => {});
@@ -403,7 +450,7 @@ async function run(page, network) {
     await page.waitText('Đã gửi đề xuất tới giáo viên.');
     await sleep(500);
     const call = network.slice(before).find((row) => row.url.includes('student-action'));
-    proposalBodies.push(call ? JSON.stringify({ status: call.status, body: { ...JSON.parse(call.body), receipt: { ...JSON.parse(call.body).receipt, at: '' } } }) : 'missing');
+    proposalBodies.push(normalizedAction(call));
     await page.screenshot(`06-proposal-${STUDENTS[id].state}`);
   }
   check('Student proposal: same response for new and approved student', proposalBodies[0] !== 'missing' && proposalBodies[0] === proposalBodies[1], proposalBodies[0]);
@@ -412,6 +459,22 @@ async function run(page, network) {
   const noneDoc = (await db.doc('students/sv-c').get()).data();
   check('Data: approved project name untouched after resubmission', approvedDoc.projectNameStatus === 'approved' && approvedDoc.projectName === 'DuAnBiMat', approvedDoc.projectNameStatus);
   check('Data: new student proposal stored as pending for admin', noneDoc.projectNameStatus === 'pending', noneDoc.projectNameStatus);
+
+  // 4b. Reports: one answer for every student; only the approved project name stores a report.
+  const reportBodies = [];
+  for (const id of ['sv-a', 'sv-c']) {
+    await openProjectAs(page, id);
+    const before = network.length;
+    await submitReport(page);
+    reportBodies.push(normalizedAction(network.slice(before).find((row) => row.url.includes('student-action'))));
+    await page.screenshot(`06b-report-${STUDENTS[id].state}`);
+  }
+  check('Student report: same response for approved and not-yet-approved student', reportBodies[0] !== 'missing' && reportBodies[0] === reportBodies[1], reportBodies[0]);
+  const reportOwners = (await db.collection('reports').get()).docs
+    .filter((snap) => snap.id !== 'report-secret')
+    .map((snap) => snap.get('studentId'))
+    .sort();
+  check('Data: report stored only for the approved project name', reportOwners.join(',') === 'sv-a', reportOwners.join(',') || 'none');
 
   // 5. Every function response the portal received is free of private data.
   const networkWords = [...SECRETS, 'approved', 'pending', 'rejected'];
@@ -435,6 +498,11 @@ async function run(page, network) {
     return [await doc('students/sv-a'), await doc('students/sv-b'), await doc('reports/report-secret'), await doc('classes/${CLASS}'), await query('projectNameStatus', 'approved'), await query('classId', '${CLASS}')];
   })()`);
   for (const [label, status, body] of direct) {
+    if (label === `classes/${CLASS}`) {
+      const leaks = findLeaks(body, [...PERSONAL_SECRETS, ...STATE_WORDS]);
+      check(`Direct URL (browser): ${label} open class readable as on main, no personal data`, status === 200 && leaks.length === 0, `${status} ${leaks.join(',') || 'clean'}`);
+      continue;
+    }
     check(`Direct URL (browser): ${label}`, status === 403 && findLeaks(body).length === 0, status);
   }
   await page.goto(`${APP}/.netlify/functions/student-workspace?classCode=${CLASS}&studentId=sv-a`);
@@ -465,6 +533,20 @@ async function runAdmin(page) {
   await sleep(2000);
   const adminReports = await page.text();
   check('Admin: reports page loads report data', adminReports.includes('An Duyệt') || adminReports.includes('NoiDungBaoCaoBiMat'), await page.screenshot('09-admin-reports'));
+  const reportTick = (name) => page.eval(`(() => {
+    const card = [...document.querySelectorAll('li button')].find((node) => node.innerText.includes(${JSON.stringify(name)}));
+    if (!card) return 'missing';
+    const tick = [...card.querySelectorAll('span')].find((node) => node.innerText.trim() === 'Báo cáo');
+    if (!tick) return 'no-tick';
+    return tick.className.includes('bg-emerald-100') ? 'on' : 'off';
+  })()`);
+  await page.waitFor(`[...document.querySelectorAll('li button')].some((node) => node.innerText.includes('Chi Mới'))`, 15000).catch(() => {});
+  const ticks = { approved: await reportTick('An Duyệt'), none: await reportTick('Chi Mới'), pending: await reportTick('Bình Chờ') };
+  check(
+    'Admin: report sent from the portal reaches Admin for the approved student only',
+    ticks.approved === 'on' && ticks.none === 'off' && ticks.pending === 'off',
+    JSON.stringify(ticks),
+  );
 }
 
 async function preparePage(page) {

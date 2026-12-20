@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { subscribeClass } from '../../../services/classes.service.js';
 import { subscribeCurriculumProgram } from '../../../services/curriculum.service.js';
 import { getStudentFeedbackLessonIds } from '../../../services/knowledgeReports.service.js';
 import {
@@ -12,6 +13,15 @@ import { FEATURE_KNOWLEDGE_FEEDBACK_ENABLED } from '../../../config/features.js'
 import { pickWorkspaceDto } from '../../../lib/studentPortalDto.js';
 
 const REFRESH_MS = 30_000;
+const NO_GAME_POINTERS = { activeSpySessionId: null, activeShowdownSessionId: null };
+
+/** Class-level session ids only; the rest of the live class document is not kept. */
+export function pickGamePointers(cls) {
+  return {
+    activeSpySessionId: typeof cls?.activeSpySessionId === 'string' ? cls.activeSpySessionId : null,
+    activeShowdownSessionId: typeof cls?.activeShowdownSessionId === 'string' ? cls.activeShowdownSessionId : null,
+  };
+}
 
 export function studentStorageKey(classCode) {
   return `student:${classCode}`;
@@ -20,7 +30,12 @@ export function studentStorageKey(classCode) {
 export function useStudentClassRoster({ classCode, navigate }) {
   const toast = useToast();
   const [loading, setLoading] = useState(true);
-  const [classDoc, setClassDoc] = useState(null);
+  const [classContext, setClassContext] = useState(null);
+  const [gamePointers, setGamePointers] = useState(NO_GAME_POINTERS);
+  const classDoc = useMemo(
+    () => (classContext ? { ...classContext, ...gamePointers } : null),
+    [classContext, gamePointers],
+  );
   const [students, setStudents] = useState([]);
   const [rosterLoading, setRosterLoading] = useState(false);
   const [rosterError, setRosterError] = useState('');
@@ -58,7 +73,7 @@ export function useStudentClassRoster({ classCode, navigate }) {
     setStudents([]);
     setRosterError('');
     setRosterLoading(true);
-    setClassDoc(null);
+    setClassContext(null);
     setSelectedStudent(null);
 
     const loadRoster = (canonical) => fetchClassRoster(canonical)
@@ -77,7 +92,7 @@ export function useStudentClassRoster({ classCode, navigate }) {
     fetchClassContext(classCode)
       .then(async (payload) => {
         if (!isCurrent()) return;
-        setClassDoc(payload.class);
+        setClassContext(payload.class);
         setLoading(false);
         await loadRoster(payload.class.classCode);
       })
@@ -125,7 +140,7 @@ export function useStudentClassRoster({ classCode, navigate }) {
       if (document.visibilityState === 'hidden') return;
       fetchClassContext(classDoc.classCode)
         .then((payload) => {
-          if (payload.class?.classCode === classDoc.classCode) setClassDoc(payload.class);
+          if (payload.class?.classCode === classDoc.classCode) setClassContext(payload.class);
         })
         .catch(() => {});
     };
@@ -138,6 +153,17 @@ export function useStudentClassRoster({ classCode, navigate }) {
       document.removeEventListener('visibilitychange', onVisible);
       window.clearInterval(timer);
     };
+  }, [classDoc?.classCode]);
+
+  useEffect(() => {
+    const liveClassCode = classDoc?.classCode;
+    setGamePointers(NO_GAME_POINTERS);
+    if (!liveClassCode) return undefined;
+    return subscribeClass(
+      liveClassCode,
+      (cls) => setGamePointers(pickGamePointers(cls)),
+      () => setGamePointers(NO_GAME_POINTERS),
+    );
   }, [classDoc?.classCode]);
 
   useEffect(() => {

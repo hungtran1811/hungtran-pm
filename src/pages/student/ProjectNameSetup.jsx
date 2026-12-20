@@ -82,7 +82,7 @@ export function ProjectNameSetup({ student, classCode }) {
 
         <form onSubmit={handleSubmit} className="space-y-3 p-4">
           <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
-            Giáo viên duyệt đề xuất và báo kết quả trên lớp. Nếu đề xuất của em đã được duyệt, gửi lại sẽ không đổi tên đã duyệt. Muốn đổi, em báo giáo viên.
+            Giáo viên duyệt đề xuất và báo kết quả trên lớp. Nếu em đã gửi đề xuất trước đó, gửi lại chỉ được ghi nhận khi giáo viên yêu cầu em sửa. Muốn đổi tên, em báo giáo viên.
           </p>
           <Field label="Tên dự án" required>
             <Input

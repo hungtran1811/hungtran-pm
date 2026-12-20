@@ -122,6 +122,7 @@ describe('ProgressReportView original pickers', () => {
       snapshots.push(container.textContent);
     }
     expect(new Set(snapshots).size).toBe(1);
+    expect(snapshots[0]).toContain('Báo cáo chỉ được ghi nhận khi tên dự án của em đã được giáo viên duyệt');
     for (const word of ['Tên bí mật', 'Lý do riêng', 'chờ duyệt', 'được duyệt', 'Chưa thể báo cáo']) {
       expect(snapshots[0]).not.toContain(word);
     }

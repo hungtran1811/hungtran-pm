@@ -22,6 +22,14 @@ function fail(status, error) {
   return wrapped;
 }
 
+// Proposal and report answers wait for a common floor so a skipped write is not visibly
+// faster than a stored one.
+async function padResponse(startedAt) {
+  const floor = Number(process.env.STUDENT_ACTION_MIN_RESPONSE_MS ?? 600);
+  const wait = floor - (Date.now() - startedAt);
+  if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+}
+
 export async function handler(event) {
   const early = preflight(event);
   if (early) return early;
@@ -43,6 +51,7 @@ export async function handler(event) {
     return json(400, { error: 'Thao tác không hợp lệ.' });
   }
 
+  const startedAt = Date.now();
   try {
     const db = getAdminDb();
     const loaded = await loadVisibleClass(db, body.classCode);
@@ -68,6 +77,7 @@ export async function handler(event) {
           updatedAt: FieldValue.serverTimestamp(),
         });
       }
+      await padResponse(startedAt);
       return json(200, {
         receipt: { kind: 'proposal', at: new Date().toISOString(), summary: 'Đã gửi đề xuất dự án' },
       });
@@ -97,7 +107,6 @@ export async function handler(event) {
     const operation = assertOperationId(body.operationId);
     if (!operation.ok) return json(400, { error: operation.error });
     const reportRef = db.collection('reports').doc(reportDocId(student.id, operation.operationId));
-    let replay = false;
     let lessonKey = '';
     await db.runTransaction(async (tx) => {
       const freshSnap = await tx.get(studentRef);
@@ -112,10 +121,7 @@ export async function handler(event) {
       });
       if (!plan.ok) throw fail(plan.status, plan.error);
       lessonKey = plan.report.lessonKey;
-      if (plan.replay) {
-        replay = true;
-        return;
-      }
+      if (plan.skip || plan.replay) return;
       tx.set(reportRef, {
         ...plan.report,
         submittedAt: FieldValue.serverTimestamp(),
@@ -136,8 +142,8 @@ export async function handler(event) {
         updatedAt: FieldValue.serverTimestamp(),
       });
     });
+    await padResponse(startedAt);
     return json(200, {
-      replay,
       receipt: {
         kind: 'report',
         at: new Date().toISOString(),

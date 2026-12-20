@@ -18,6 +18,17 @@ vi.mock('../../ui/components/Toast.jsx', () => ({
 
 vi.mock('../../services/studentGate.service.js', () => gate);
 
+const classLive = vi.hoisted(() => ({ listeners: [] }));
+vi.mock('../../services/classes.service.js', () => ({
+  subscribeClass: vi.fn((code, onData, onError) => {
+    const entry = { code, onData, onError, active: true };
+    classLive.listeners.push(entry);
+    return () => {
+      entry.active = false;
+    };
+  }),
+}));
+
 vi.mock('../../services/curriculum.service.js', () => ({
   getCurriculumProgram: vi.fn(),
   subscribeCurriculumProgram: vi.fn(() => () => {}),
@@ -38,6 +49,8 @@ vi.mock('../../services/spy.service.js', () => ({
 }));
 
 const { StudentPortalPage, StudentPhaseHome } = await import('./StudentPortal.jsx');
+const { pickGamePointers } = await import('../../features/student-portal/hooks/useStudentClassRoster.js');
+const spyService = await import('../../services/spy.service.js');
 
 function classDoc(code, session = 1) {
   return {
@@ -95,6 +108,7 @@ beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   localStorage.clear();
   pending.length = 0;
+  classLive.listeners.length = 0;
   toast.error.mockClear();
   gate.fetchClassContext.mockImplementation((code) => {
     const job = deferred();
@@ -233,5 +247,40 @@ describe('StudentPortal roster', () => {
     expect(container.textContent).toContain('Bảo Nam');
     await clickButton('Bảo Nam');
     expect(container.textContent).toContain('Xin chào, Bảo Nam!');
+  });
+
+  it('follows the live Spy pointer without keeping any other field of the class document', async () => {
+    await renderPortal();
+    await resolveNext('class', { class: classDoc('WEB1') });
+    await resolveNext('roster', { students: [student('s1', 'An Minh')] });
+    const live = classLive.listeners.filter((entry) => entry.active && entry.code === 'WEB1').at(-1);
+    expect(live).toBeTruthy();
+    spyService.subscribeSpySession.mockClear();
+    await act(async () => {
+      live.onData({
+        classCode: 'WEB1',
+        className: 'Tên lớp từ tài liệu sống',
+        studentAccessCode: 'SECRET-LIVE',
+        activeSpySessionId: 'session-1',
+      });
+    });
+    await vi.waitFor(() => {
+      expect(spyService.subscribeSpySession).toHaveBeenCalledWith('session-1', expect.any(Function), expect.any(Function));
+    });
+    expect(container.textContent).toContain('Lớp WEB1');
+    expect(container.textContent).not.toContain('Tên lớp từ tài liệu sống');
+    expect(container.innerHTML).not.toContain('SECRET-LIVE');
+  });
+
+  it('keeps only class-level game session ids from the live class document', () => {
+    expect(pickGamePointers({
+      classCode: 'WEB1',
+      studentAccessCode: 'SECRET',
+      driveFolderId: 'folder',
+      studentCount: 30,
+      activeSpySessionId: 'spy-1',
+      activeShowdownSessionId: { nested: true },
+    })).toEqual({ activeSpySessionId: 'spy-1', activeShowdownSessionId: null });
+    expect(pickGamePointers(null)).toEqual({ activeSpySessionId: null, activeShowdownSessionId: null });
   });
 });

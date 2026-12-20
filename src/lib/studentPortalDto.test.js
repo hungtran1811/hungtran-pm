@@ -40,15 +40,6 @@ describe('student portal DTOs', () => {
     expect(JSON.stringify(dto)).not.toContain('folder');
   });
 
-  it('keeps class-level game pointers so the portal can still offer Spy/Showdown entry', () => {
-    const dto = toPublicClassDto({ classCode: 'WEB-1', activeSpySessionId: 'spy-1', activeShowdownSessionId: 'show-1' });
-    expect(dto.activeSpySessionId).toBe('spy-1');
-    expect(dto.activeShowdownSessionId).toBe('show-1');
-    const empty = toPublicClassDto({ classCode: 'WEB-1', activeSpySessionId: { nested: true } });
-    expect(empty.activeSpySessionId).toBeNull();
-    expect(empty.activeShowdownSessionId).toBeNull();
-  });
-
   it('returns a roster row with only id and fullName', () => {
     expect(toPublicRosterStudent('s1', 'An')).toEqual({ id: 's1', fullName: 'An' });
   });

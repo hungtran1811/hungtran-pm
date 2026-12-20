@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   assertFails,
   assertSucceeds,
@@ -41,8 +41,11 @@ const ADMIN_ONLY_DOCS = {
   quizSubmission: 'studentQuizSubmissions/quiz-sub-a',
   practiceSubmission: `practiceQuizSubmissions/${CLASS_CODE}__${STUDENT_A}__${LESSON_ID}`,
   classStudentState: `classStudentStates/${CLASS_CODE}__${STUDENT_A}`,
-  classDoc: `classes/${CLASS_CODE}`,
 };
+
+const CLASS_DOC = `classes/${CLASS_CODE}`;
+const HIDDEN_CLASS_DOC = 'classes/PRIVHIDDEN';
+const PERSONAL_FIELD = /^(fullName|students?|project\w*|current\w*|report\w*|latestReport\w*|submission\w*|presentStudentIds)$/;
 
 const OWNED_QUERIES = [
   ['students', 'classId', CLASS_CODE],
@@ -83,15 +86,19 @@ async function seed() {
     const owned = { classCode: CLASS_CODE, studentId: STUDENT_A };
     await Promise.all([
       db.doc(`admins/${ADMIN_EMAIL}`).set({ email: ADMIN_EMAIL, active: true }),
-      db.doc(ADMIN_ONLY_DOCS.classDoc).set({
+      db.doc(CLASS_DOC).set({
         classCode: CLASS_CODE,
         status: 'active',
         hidden: false,
         finalMode: 'project',
         curriculumProgramId: PROGRAM_ID,
         curriculumCurrentSession: 1,
-        studentAccessCode: 'SECRET-CODE',
+        studentAccessCode: 'PRIV-101',
+        studentCount: 2,
+        activeSpySessionId: 'spy-priv',
+        activeShowdownSessionId: null,
       }),
+      db.doc(HIDDEN_CLASS_DOC).set({ classCode: 'PRIVHIDDEN', status: 'active', hidden: true }),
       db.doc(ADMIN_ONLY_DOCS.progress).set(studentRecord(STUDENT_A, 'An Nguyen')),
       db.doc(ADMIN_ONLY_DOCS.otherStudent).set(studentRecord(STUDENT_B, 'Binh Tran')),
       db.doc(ADMIN_ONLY_DOCS.report).set({
@@ -198,7 +205,6 @@ describe('Gate 1 privacy matrix (Option A)', () => {
       ADMIN_ONLY_DOCS.quizSubmission,
       ADMIN_ONLY_DOCS.practiceSubmission,
       ADMIN_ONLY_DOCS.classStudentState,
-      ADMIN_ONLY_DOCS.classDoc,
     ];
     for (const db of [guestDb(), studentDb(STUDENT_A)]) {
       for (const path of analytics) {
@@ -223,6 +229,19 @@ describe('Gate 1 privacy matrix (Option A)', () => {
     await assertSucceeds(db.doc(`curriculumPrograms/${PROGRAM_ID}`).get());
     await assertSucceeds(db.doc(`curriculumPrograms/${PROGRAM_ID}/lessons/${LESSON_ID}`).get());
     await assertSucceeds(db.doc(`quizPublicQuestionBanks/${PROGRAM_ID}__${LESSON_ID}`).get());
+  });
+
+  it('9b. an open class document stays readable as on main and carries no per-student data', async () => {
+    for (const db of [guestDb(), studentDb(STUDENT_A)]) {
+      const snap = await assertSucceeds(db.doc(CLASS_DOC).get());
+      const personal = Object.keys(snap.data()).filter((key) => PERSONAL_FIELD.test(key));
+      expect(personal).toEqual([]);
+      expect(snap.data().activeSpySessionId).toBe('spy-priv');
+      await assertFails(db.doc(HIDDEN_CLASS_DOC).get());
+      await assertFails(db.doc(CLASS_DOC).update({ activeSpySessionId: 'forged' }));
+    }
+    await assertSucceeds(adminDb().doc(CLASS_DOC).get());
+    await assertSucceeds(adminDb().doc(HIDDEN_CLASS_DOC).get());
   });
 
   it('10. forged identifiers in queries leak nothing', async () => {

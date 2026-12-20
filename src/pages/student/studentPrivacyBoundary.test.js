@@ -16,6 +16,8 @@ const ALLOWED_SERVICE_IMPORTS = new Set([
   'studentGate.service.js:fetchClassRoster',
   'studentGate.service.js:fetchStudentWorkspace',
   'studentGate.service.js:resolveClassCode',
+  // Live class document, read as on main; the portal keeps only the class-level game session ids.
+  'classes.service.js:subscribeClass',
   'students.service.js:submitProjectLinks',
   'students.service.js:submitProjectName',
   'students.service.js:recordLessonOpened',
@@ -46,6 +48,10 @@ function sourceFiles(dir) {
 
 const files = ROOTS.flatMap((root) => sourceFiles(root));
 
+// Kept from main but not rendered anywhere; the test below fails if something starts importing it.
+const UNUSED_LEGACY_FILES = new Set(['ProductWaterfallPanel.jsx']);
+const isUnusedLegacy = (file) => UNUSED_LEGACY_FILES.has(file.split(/[\\/]/).pop());
+
 function serviceImports(source) {
   const rows = [];
   const pattern = /import\s*\{([^}]*)\}\s*from\s*'[./]+\/services\/([\w.]+)'/g;
@@ -75,8 +81,20 @@ describe('student portal privacy boundary', () => {
   });
 
   it('never reads Admin-only fields from the student object', () => {
-    const offenders = files.filter((file) => ADMIN_ONLY_FIELD_READ.test(readFileSync(file, 'utf8')));
+    const offenders = files
+      .filter((file) => !isUnusedLegacy(file))
+      .filter((file) => ADMIN_ONLY_FIELD_READ.test(readFileSync(file, 'utf8')));
     expect(offenders.map((file) => relative(process.cwd(), file))).toEqual([]);
+  });
+
+  it('keeps unused legacy panels out of every render path', () => {
+    const importers = files.flatMap((file) => {
+      const source = readFileSync(file, 'utf8');
+      return [...UNUSED_LEGACY_FILES]
+        .filter((name) => source.includes(name.replace(/\.jsx$/, '')) && !file.endsWith(name))
+        .map((name) => `${relative(process.cwd(), file)} -> ${name}`);
+    });
+    expect(importers).toEqual([]);
   });
 
   it('keeps student flows that read Admin-only collections switched off', () => {

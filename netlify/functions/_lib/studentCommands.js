@@ -1,5 +1,5 @@
 import { FieldValue } from 'firebase-admin/firestore';
-import { meaningfulProjectName } from '../../../src/lib/classFinalMode.js';
+import { isLegacyUnapprovedProject, isProjectNameApproved } from '../../../src/lib/classFinalMode.js';
 import { dateKey } from '../../../src/lib/firestore.js';
 import { validateProjectLinks } from '../../../src/lib/projectLinks.js';
 import { isValidLessonKey, normalizeLessonKey } from '../../../src/lib/submissionFileName.js';
@@ -19,13 +19,6 @@ export function assertOperationId(value) {
 
 export function reportDocId(studentId, operationId) {
   return `op_${studentId}_${operationId}`.replace(/[^\w-]/g, '_').slice(0, 700);
-}
-
-function sameReport(existing, next) {
-  return existing.lessonKey === next.lessonKey
-    && Number(existing.progressPercent) === Number(next.progressPercent)
-    && existing.doneToday === next.doneToday
-    && existing.nextGoal === next.nextGoal;
 }
 
 export function buildProgressReportWrite({ student, classData, form, existing }) {
@@ -81,10 +74,12 @@ export function buildProgressReportWrite({ student, classData, form, existing })
     source: 'student-form',
     submittedDateKey: dateKey(),
   };
-  if (existing) {
-    if (sameReport(existing, report)) return { ok: true, replay: true, report };
-    return { ok: false, status: 409, error: 'Lần gửi này đã được ghi với nội dung khác.' };
-  }
+  // Only students with an approved project name store reports. Everyone else gets the same
+  // answer and nothing is written, so the response does not reveal the approval state.
+  if (!isProjectNameApproved(student)) return { ok: true, skip: true, report };
+  // A reused operation keeps the first write whatever its content; a 409 on different content
+  // would reveal which students can store reports.
+  if (existing) return { ok: true, replay: true, report };
   const stalled = progressPercent <= Number(student.currentProgressPercent || 0)
     ? Number(student.progressStalledCount || 0) + 1
     : 0;
@@ -108,12 +103,12 @@ export function buildProposalWrite(student, classData, form) {
   if (problem.length < 10 || problem.length > 800 || features.length < 10 || features.length > 800) {
     return { ok: false, status: 400, error: 'Phần mô tả cần từ 10 đến 800 ký tự.' };
   }
-  // Approved and legacy names are kept. Callers get the same response either way so the
-  // portal cannot learn whether a proposal is missing, pending or approved.
+  // Only a first or rejected proposal is stored. Pending, approved and legacy names are kept.
+  // Callers get the same response either way so the portal cannot learn the proposal state.
   const status = student.projectNameStatus || '';
-  if (status === 'approved' || (!status && meaningfulProjectName(student.projectName))) {
-    return { ok: true, patch: null };
-  }
+  const canPropose = status === 'rejected'
+    || (!status && !isLegacyUnapprovedProject(student) && !String(student.projectNameSubmission || '').trim());
+  if (!canPropose) return { ok: true, patch: null };
   return {
     ok: true,
     patch: {

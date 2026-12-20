@@ -673,7 +673,6 @@ describe('student-facing Firestore rules', () => {
       db.collection('students').where('classId', '==', CLASS_CODE).where('active', '==', true).get(),
     );
     await assertFails(db.doc(`students/${STUDENT_ID}`).get());
-    await assertFails(db.doc(`classes/${CLASS_CODE}`).get());
     await assertFails(db.doc('reports/report-1').get());
     await testEnv.withSecurityRulesDisabled(async (context) => {
       await context.firestore().doc('admins/admin@test.com').set({ active: true });

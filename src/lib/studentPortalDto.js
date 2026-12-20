@@ -46,8 +46,6 @@ export function toPublicClassDto(data = {}, id = '') {
     finalMode: data.finalMode === 'exam' ? 'exam' : 'project',
     courseHistory: history,
     currentCourseStartedAt: iso(data.currentCourseStartedAt),
-    activeSpySessionId: typeof data.activeSpySessionId === 'string' ? data.activeSpySessionId : null,
-    activeShowdownSessionId: typeof data.activeShowdownSessionId === 'string' ? data.activeShowdownSessionId : null,
   };
 }
 
@@ -64,8 +62,6 @@ export function publicClassDtoKeys() {
     'finalMode',
     'courseHistory',
     'currentCourseStartedAt',
-    'activeSpySessionId',
-    'activeShowdownSessionId',
   ];
 }
 

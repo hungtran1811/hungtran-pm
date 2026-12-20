@@ -817,7 +817,8 @@ service cloud.firestore {
     }
 
     match /classes/{classId} {
-      allow read, write: if isAdmin();
+      allow read: if isAdmin() || isClassReadableByPortal(resource.data);
+      allow write: if isAdmin();
     }
 
     match /minigameAttendance/{classCode} {
