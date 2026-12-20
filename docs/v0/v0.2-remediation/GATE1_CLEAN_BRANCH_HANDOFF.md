@@ -26,7 +26,8 @@ Cách port: lấy `git diff 7695b03 c7ad783`, bỏ toàn bộ `docs/v0/`, áp b�
 | --- | --- |
 | Branch | `cursor/v0-2-security-remediation-clean` |
 | Parent trực tiếp | `cc4dde3` (`origin/main`) |
-| Commit code + tài liệu | Xem commit "Gate 1 clean" trên branch; SHA ghi ở commit ghi SHA kế tiếp |
+| Commit code + tài liệu | `97cc04977d8c0c191245f4f00b5a9f0016a5c5ae` (parent `cc4dde3`) |
+| HEAD | Commit kế tiếp chỉ ghi SHA vào tài liệu này |
 
 ## 4. File được port (so với `main`)
 
