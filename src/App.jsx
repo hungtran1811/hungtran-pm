@@ -22,6 +22,7 @@ import {
   FEATURE_DRIVE_SUBMISSION_ENABLED,
   FEATURE_PROGRESS_REPORTS_ENABLED,
 } from './config/features.js';
+import { progressReportsPath } from './lib/reportsUrl.js';
 
 const SpyPresentationPage = lazy(() =>
   import('./pages/SpyPresentationPage.jsx').then((m) => ({ default: m.SpyPresentationPage })),
@@ -57,9 +58,7 @@ const SubmissionsPage = lazy(() =>
 
 function LegacyFeedbackRedirect() {
   const { search } = useLocation();
-  const params = new URLSearchParams(search);
-  params.set('tab', 'progress');
-  return <Navigate to={`/admin/reports?${params.toString()}`} replace />;
+  return <Navigate to={progressReportsPath(search)} replace />;
 }
 
 function LegacyReportsRedirect() {

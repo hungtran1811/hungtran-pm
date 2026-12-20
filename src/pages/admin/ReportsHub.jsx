@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { AppShell } from '../../ui/components/AppShell.jsx';
 import { ALL_CLASSES_VALUE } from '../../lib/classFilterScope.js';
 import { FEATURE_DRIVE_SUBMISSION_ENABLED } from '../../config/features.js';
+import { hasStaleReportsTab, REPORTS_TAB, toProgressReportsParams } from '../../lib/reportsUrl.js';
 import { ReportsPanel } from './Reports.jsx';
 
 function readClassFromParams(params) {
@@ -41,12 +42,17 @@ export function ReportsHubPage() {
         else if (lesson) next.set('lesson', lesson);
         if (query) next.set('q', query);
         else next.delete('q');
-        next.set('tab', 'progress');
+        next.set('tab', REPORTS_TAB);
         return next;
       }, { replace: true });
     },
     [setSearchParams],
   );
+
+  useEffect(() => {
+    if (!hasStaleReportsTab(searchParams)) return;
+    setSearchParams((prev) => toProgressReportsParams(prev), { replace: true });
+  }, [searchParams, setSearchParams]);
 
   useEffect(() => {
     const classFromUrl = readClassFromParams(searchParams);
