@@ -28,6 +28,7 @@ export function toClassModel(snapshot) {
     studentAccessCode: data.studentAccessCode ?? '',
     courseHistory: Array.isArray(data.courseHistory)
       ? data.courseHistory.map((item) => ({
+          courseRunId: item?.courseRunId ?? '',
           programId: item?.programId ?? '',
           programName: item?.programName ?? '',
           sessionsTaught: Number(item?.sessionsTaught ?? 0),
@@ -37,6 +38,7 @@ export function toClassModel(snapshot) {
           endedAt: toDate(item?.endedAt),
         }))
       : [],
+    currentCourseRunId: data.currentCourseRunId ?? '',
     currentCourseStartedAt: toDate(data.currentCourseStartedAt),
     previousClassCode: data.previousClassCode ?? '',
     nextClassCode: data.nextClassCode ?? '',
@@ -86,6 +88,7 @@ export function toStudentModel(snapshot) {
     openedLessonIds: Array.isArray(data.openedLessonIds) ? data.openedLessonIds : [],
     pastCourses: Array.isArray(data.pastCourses)
       ? data.pastCourses.map((item) => ({
+          courseRunId: item?.courseRunId ?? '',
           programId: item?.programId ?? '',
           programName: item?.programName ?? '',
           projectName: item?.projectName ?? '',

@@ -235,6 +235,11 @@ export function planUpLevel({
   const sourceRun = sourceClass ? resolveCurrentCourseRunId(sourceClass) : { courseRunId: '', source: 'missing', basis: '' };
   const historyRuns = sourceClass ? resolveHistoryCourseRunIds(sourceClass) : [];
   if (sourceRun.source === 'legacy-fallback') {
+    if (sourceRun.basis === 'classCode') {
+      blockers.push(
+        issue('LEGACY_COURSE_RUN_ID_UNSAFE', 'Legacy lop thieu du lieu de xac dinh course run on dinh.'),
+      );
+    }
     warnings.push(
       issue('LEGACY_COURSE_RUN_ID', 'Lớp nguồn chưa có courseRunId; dùng mã suy ra từ dữ liệu hiện có.', {
         courseRunId: sourceRun.courseRunId,

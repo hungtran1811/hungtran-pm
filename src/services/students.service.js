@@ -21,6 +21,7 @@ import { normalizeKey } from '../lib/firestore.js';
 import { validateProjectLinks } from '../lib/projectLinks.js';
 import { isLegacyUnapprovedProject, meaningfulProjectName } from '../lib/classFinalMode.js';
 import { DEFAULT_STAGE, DEFAULT_STATUS } from '../constants/index.js';
+import { fetchStudentWorkspace } from './studentGate.service.js';
 
 function studentsRef() {
   return collection(appDb(), 'students');
@@ -134,7 +135,11 @@ export async function markAllStudentsCompletedForClass(classCode) {
   return snapshot.docs.length;
 }
 
-export async function getStudent(studentId) {
+export async function getStudent(studentId, { classCode = '' } = {}) {
+  if (classCode) {
+    const result = await fetchStudentWorkspace(classCode, studentId);
+    return result.student || null;
+  }
   const snapshot = await getDoc(doc(appDb(), 'students', studentId));
   return snapshot.exists() ? toStudentModel(snapshot) : null;
 }
@@ -142,14 +147,16 @@ export async function getStudent(studentId) {
 /** HS: ghi nhận đã mở bài giảng (sync server cho giáo viên theo dõi). */
 const MAX_OPENED_LESSON_IDS = 200;
 
-export async function recordLessonOpened(studentId, classCode, lessonId, sessionNumber) {
+export async function recordLessonOpened(studentId, classCode, lessonId, sessionNumber, knownOpenedLessonIds = null) {
   if (!studentId || !classCode || !lessonId) return;
 
   const ref = doc(appDb(), 'students', studentId);
-  const snap = await getDoc(ref);
-  if (!snap.exists()) return;
-
-  const currentIds = Array.isArray(snap.data().openedLessonIds) ? snap.data().openedLessonIds : [];
+  let currentIds = Array.isArray(knownOpenedLessonIds) ? knownOpenedLessonIds : null;
+  if (!currentIds) {
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return;
+    currentIds = Array.isArray(snap.data().openedLessonIds) ? snap.data().openedLessonIds : [];
+  }
   let openedLessonIds = currentIds.includes(lessonId) ? currentIds : [...currentIds, lessonId];
   if (openedLessonIds.length > MAX_OPENED_LESSON_IDS) {
     openedLessonIds = openedLessonIds.slice(openedLessonIds.length - MAX_OPENED_LESSON_IDS);
@@ -218,7 +225,7 @@ export async function submitProjectName(studentId, {
   projectTopic,
   projectProblemSolution,
   projectPlannedFeatures,
-}) {
+}, { classCode = '' } = {}) {
   const trimmed = String(projectName || '').trim();
   const topic = String(projectTopic || '').trim();
   const problem = String(projectProblemSolution || '').trim();
@@ -249,7 +256,7 @@ export async function submitProjectName(studentId, {
     throw new Error('Các tính năng dự kiến tối đa 800 ký tự.');
   }
 
-  const student = await getStudent(studentId);
+  const student = await getStudent(studentId, { classCode });
   if (!student?.active) {
     throw new Error('Học sinh không hợp lệ.');
   }
@@ -275,12 +282,12 @@ export async function submitProjectName(studentId, {
   });
 }
 
-export async function submitProjectLinks(studentId, { githubUrl, canvaUrl, slidesUrl, otherUrl }) {
+export async function submitProjectLinks(studentId, { githubUrl, canvaUrl, slidesUrl, otherUrl }, { classCode = '' } = {}) {
   const validated = validateProjectLinks({ githubUrl, canvaUrl, slidesUrl, otherUrl });
   if (validated.error) {
     throw new Error(validated.error);
   }
-  const student = await getStudent(studentId);
+  const student = await getStudent(studentId, { classCode });
   if (!student?.active) {
     throw new Error('Học sinh không hợp lệ.');
   }

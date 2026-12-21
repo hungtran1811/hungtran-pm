@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { subscribeClass } from '../../../services/classes.service.js';
-import { subscribeActiveStudentsByClass, subscribeStudent } from '../../../services/students.service.js';
+import { subscribeActiveStudentsByClass } from '../../../services/students.service.js';
 import { subscribeCurriculumProgram } from '../../../services/curriculum.service.js';
 import { getErrorMessage } from '../../../lib/firestore.js';
-import { resolveClassCode } from '../../../services/studentGate.service.js';
+import { fetchStudentWorkspace, resolveClassCode } from '../../../services/studentGate.service.js';
 import { useToast } from '../../../ui/components/Toast.jsx';
 
 export function studentStorageKey(classCode) {
@@ -166,16 +166,24 @@ export function useStudentClassRoster({ classCode, navigate }) {
   }, [students, selectedStudentId]);
 
   useEffect(() => {
-    if (!selectedStudentId) return undefined;
-    const unsubscribe = subscribeStudent(
-      selectedStudentId,
-      (student) => {
-        if (student?.active) setSelectedStudent(student);
-      },
-      () => {},
-    );
-    return unsubscribe;
-  }, [selectedStudentId]);
+    if (!selectedStudentId || !classDoc?.classCode) {
+      return undefined;
+    }
+    let cancelled = false;
+    const rosterClassCode = classDoc.classCode;
+    fetchStudentWorkspace(rosterClassCode, selectedStudentId)
+      .then((result) => {
+        if (cancelled || !result?.student?.active) return;
+        setSelectedStudent(result.student);
+      })
+      .catch((error) => {
+        if (!cancelled) toastRef.current.error(getErrorMessage(error));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [classDoc?.classCode, selectedStudentId]);
+
 
   return {
     loading,

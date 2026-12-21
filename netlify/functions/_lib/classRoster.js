@@ -2,7 +2,7 @@ import { normalizeClassLookupInput, preserveClassCode } from '../../../src/lib/c
 
 const OPEN_HISTORY = new Set(['active', 'completed', 'archived']);
 
-async function loadClass(db, raw) {
+export async function loadClass(db, raw) {
   const exact = preserveClassCode(raw);
   const folded = normalizeClassLookupInput(exact);
   if (!folded) return null;

@@ -21,6 +21,7 @@ import { isArchivedClassStatus, isOperationalClassStatus } from '../lib/classSta
 import { toClassModel } from '../models/index.js';
 import { normalizeClassLookupInput } from '../lib/classAccessCode.js';
 import { planCourseSwitch } from '../lib/courseHistory.js';
+import { stableHash } from '../lib/upLevelPlanner.js';
 import { listActiveStudentsByClass } from './students.service.js';
 
 export { isArchivedClassStatus, isOperationalClassStatus };
@@ -89,8 +90,14 @@ export async function createClass(classCode, payload) {
   if (existing.exists()) {
     throw new Error('Mã lớp đã tồn tại. Vui lòng chọn mã khác.');
   }
+  const normalizedClassCode = classCode.trim();
+  const initialCourseRunId = `cr-${stableHash(JSON.stringify({
+    classCode: normalizeClassLookupInput(normalizedClassCode),
+    programId: payload.curriculumProgramId ?? '',
+    nonce: globalThis.crypto?.randomUUID?.() || Math.random().toString(36).slice(2),
+  }))}`;
   await setDoc(ref, {
-    classCode: classCode.trim(),
+    classCode: normalizedClassCode,
     className: payload.className?.trim() ?? '',
     status: payload.status ?? 'active',
     hidden: Boolean(payload.hidden ?? false),
@@ -103,6 +110,9 @@ export async function createClass(classCode, payload) {
     finalMode: payload.finalMode === 'exam' ? 'exam' : 'project',
     studentAccessCode: normalizeClassLookupInput(payload.studentAccessCode || ''),
     studentCount: 0,
+    currentCourseRunId: initialCourseRunId,
+    courseHistory: [],
+    currentCourseStartedAt: serverTimestamp(),
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
@@ -183,13 +193,19 @@ export async function addStudiedCourse(classCode, { program, sessionsTaught }) {
   const history = Array.isArray(data.courseHistory) ? [...data.courseHistory] : [];
   const total = Number(program?.totalSessionCount) || 0;
   const taught = Math.max(1, Math.min(Number(sessionsTaught) || total || 1, total || 50));
+  const endedAt = Timestamp.now();
   history.push({
+    courseRunId: `cr-${stableHash(JSON.stringify({
+      classCode: normalizeClassLookupInput(classCode),
+      programId: program.id,
+      endedAt: endedAt.toMillis(),
+    }))}`,
     programId: program.id,
     programName: program.name || program.id,
     sessionsTaught: taught,
     totalSessions: total || taught,
     finalMode: program.finalMode === 'exam' ? 'exam' : 'project',
-    endedAt: Timestamp.now(),
+    endedAt,
   });
   await updateDoc(classRef, {
     courseHistory: history,
@@ -214,10 +230,25 @@ export async function switchClassCourse(classCode, input) {
   const classRef = doc(db, 'classes', classCode);
   const snap = await getDoc(classRef);
   if (!snap.exists()) throw new Error('Không tìm thấy lớp.');
+  const data = snap.data() || {};
   const students = await listActiveStudentsByClass(classCode);
   const now = Timestamp.now();
+  const currentCourseRunId = data.currentCourseRunId || `cr-${stableHash(JSON.stringify({
+    classCode: normalizeClassLookupInput(classCode),
+    programId: data.curriculumProgramId || '',
+    startedAt: data.currentCourseStartedAt?.toMillis?.() || data.createdAt?.toMillis?.() || '',
+  }))}`;
+  const nextProgramId = String(input.nextProgram?.id || '').trim();
+  const nextCourseRunId = nextProgramId
+    ? `cr-${stableHash(JSON.stringify({ classCode: normalizeClassLookupInput(classCode), previousCourseRunId: currentCourseRunId, programId: nextProgramId }))}`
+    : '';
   const plan = planCourseSwitch({
-    classData: { id: snap.id, ...snap.data() },
+    classData: {
+      id: snap.id,
+      ...data,
+      currentCourseRunId,
+      nextCourseRunId,
+    },
     students,
     now,
     ...input,

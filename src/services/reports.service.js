@@ -19,6 +19,7 @@ import { toReportModel } from '../models/index.js';
 import { dateKey } from '../lib/firestore.js';
 import { validateProjectLinks } from '../lib/projectLinks.js';
 import { isValidLessonKey, normalizeLessonKey } from '../lib/submissionFileName.js';
+import { fetchStudentWorkspace } from './studentGate.service.js';
 
 function reportsRef() {
   return collection(appDb(), 'reports');
@@ -102,8 +103,19 @@ export function subscribeReportsByClass(classCode, onData, onError, max = 200) {
   );
 }
 
-export function subscribeReportsByStudent(studentId, onData, onError, max = 20) {
+export function subscribeReportsByStudent(studentId, onData, onError, max = 20, { classCode = '' } = {}) {
   if (!studentId) return () => {};
+  if (classCode) {
+    let cancelled = false;
+    fetchStudentWorkspace(classCode, studentId)
+      .then((result) => {
+        if (!cancelled) onData((result.reports || []).slice(0, max));
+      })
+      .catch((error) => {
+        if (!cancelled) onError(error);
+      });
+    return () => { cancelled = true; };
+  }
   const q = query(
     reportsRef(),
     where('studentId', '==', studentId),
@@ -117,7 +129,11 @@ export function subscribeReportsByStudent(studentId, onData, onError, max = 20) 
   );
 }
 
-export async function listReportsByStudent(studentId, max = 50) {
+export async function listReportsByStudent(studentId, max = 50, { classCode = '' } = {}) {
+  if (classCode) {
+    const result = await fetchStudentWorkspace(classCode, studentId);
+    return (result.reports || []).slice(0, max);
+  }
   const snapshot = await getDocs(
     query(reportsRef(), where('studentId', '==', studentId), orderBy('submittedAt', 'desc'), limit(max)),
   );

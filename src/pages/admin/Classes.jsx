@@ -45,6 +45,7 @@ import {
   suggestStudentAccessCode,
 } from '../../lib/classAccessCode.js';
 import { auditClassAccessCode } from '../../services/studentGate.service.js';
+import { UpLevelModal } from './UpLevelModal.jsx';
 
 const STATUS_TONES = { active: 'green', completed: 'blue', archived: 'slate' };
 
@@ -271,6 +272,7 @@ export function ClassesPage() {
               key={cls.id}
               cls={cls}
               programs={programs}
+              classes={classes}
               onEdit={() => openEdit(cls)}
               onDelete={() => setDeleteTarget(cls)}
               onArchive={() => handleStatusChange(cls, 'completed')}
@@ -546,6 +548,7 @@ function StudiedCourseModal({ cls, programs, onClose }) {
 function ClassCard({
   cls,
   programs,
+  classes,
   onEdit,
   onDelete,
   onArchive,
@@ -554,6 +557,7 @@ function ClassCard({
   const archived = cls.status !== 'active';
   const [detailOpen, setDetailOpen] = useState(false);
   const [studiedOpen, setStudiedOpen] = useState(false);
+  const [upLevelOpen, setUpLevelOpen] = useState(false);
   const program = programs.find((p) => p.id === cls.curriculumProgramId);
 
   return (
@@ -620,6 +624,11 @@ function ClassCard({
         <Button size="sm" onClick={() => setStudiedOpen(true)}>
           Thêm khóa đã học
         </Button>
+        {cls.status === 'active' ? (
+          <Button size="sm" variant="secondary" onClick={() => setUpLevelOpen(true)}>
+            Up Level
+          </Button>
+        ) : null}
         {archived ? (
           <Button size="sm" variant="ghost" className="text-green-600" onClick={onRestore}>
             Khôi phục
@@ -645,6 +654,15 @@ function ClassCard({
           cls={cls}
           programs={programs}
           onClose={() => setStudiedOpen(false)}
+        />
+      ) : null}
+      {upLevelOpen ? (
+        <UpLevelModal
+          source={cls}
+          programs={programs}
+          classes={classes}
+          onClose={() => setUpLevelOpen(false)}
+          onCompleted={() => setUpLevelOpen(false)}
         />
       ) : null}
     </>

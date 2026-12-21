@@ -78,20 +78,20 @@ function normalizeReports(rows = []) {
   return rows.filter((r) => r && r.source !== 'student-snapshot');
 }
 
-async function loadReportsFallback(studentId, latestReportId) {
+async function loadReportsFallback(studentId, latestReportId, classCode) {
   try {
-    const rows = await listReportsByStudent(studentId, 20);
+    const rows = await listReportsByStudent(studentId, 20, { classCode });
     if (rows.length) return normalizeReports(rows);
   } catch (error) {
     console.warn('[ProgressReportHistory] listReportsByStudent failed', error);
   }
 
-  if (!latestReportId) return [];
+  if (!latestReportId || classCode) return [];
   const latest = await getReport(latestReportId);
   return latest ? normalizeReports([latest]) : [];
 }
 
-export function ProgressReportHistory({ studentId, latestReportId = null, embedded = false, since = null }) {
+export function ProgressReportHistory({ studentId, latestReportId = null, classCode = '', embedded = false, since = null }) {
   const [reports, setReports] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -119,7 +119,7 @@ export function ProgressReportHistory({ studentId, latestReportId = null, embedd
       (err) => {
         if (cancelled) return;
         console.warn('[ProgressReportHistory] subscribe failed, trying one-shot load', err);
-        loadReportsFallback(studentId, latestReportId)
+        loadReportsFallback(studentId, latestReportId, classCode)
           .then((rows) => {
             if (cancelled) return;
             setReports(keepCurrentCourse(rows, since));
@@ -135,13 +135,14 @@ export function ProgressReportHistory({ studentId, latestReportId = null, embedd
           });
       },
       20,
+      { classCode },
     );
 
     return () => {
       cancelled = true;
       unsubscribe();
     };
-  }, [studentId, latestReportId, since]);
+  }, [classCode, studentId, latestReportId, since]);
 
   if (embedded) {
     const summaryLabel = loading

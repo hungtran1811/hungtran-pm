@@ -36,6 +36,10 @@ export function fetchClassRoster(classCode) {
   return postGate('class-roster', { classCode });
 }
 
+export function fetchStudentWorkspace(classCode, studentId) {
+  return postGate('student-workspace', { classCode, studentId });
+}
+
 export function auditClassAccessCode({ classCode, studentAccessCode }) {
   return postGate('class-access-audit', { classCode, studentAccessCode }, { admin: true });
 }

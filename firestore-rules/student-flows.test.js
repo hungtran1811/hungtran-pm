@@ -666,12 +666,12 @@ describe('student-facing Firestore rules', () => {
     await assertFails(materialSessionRef.get());
   });
 
-  it('rejects a class-wide student list and allows one open class', async () => {
+  it('keeps raw student documents Admin-only, including direct IDOR reads', async () => {
     const db = publicDb();
     await assertFails(db.collection('students').where('active', '==', true).get());
-    await assertSucceeds(
-      db.collection('students').where('classId', '==', CLASS_CODE).where('active', '==', true).get(),
-    );
+    await assertFails(db.collection('students').where('classId', '==', CLASS_CODE).where('active', '==', true).get());
+    await assertFails(db.doc(`students/${STUDENT_ID}`).get());
+    await assertFails(db.doc(`reports/report-old`).get());
   });
 
   it('rejects a progress report that does not update the student in the same batch', async () => {

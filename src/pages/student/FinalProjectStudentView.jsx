@@ -197,6 +197,7 @@ export function FinalProjectStudentView({ classDoc, program, student, onUpdateSt
 
               <ProgressReportHistory
                 studentId={student.id}
+                classCode={classDoc?.classCode}
                 latestReportId={student.latestReportId}
                 since={classDoc?.currentCourseStartedAt}
                 embedded

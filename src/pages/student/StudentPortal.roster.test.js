@@ -26,6 +26,10 @@ vi.mock('../../services/curriculum.service.js', () => ({
 
 vi.mock('../../services/studentGate.service.js', () => ({
   resolveClassCode: vi.fn(),
+  fetchStudentWorkspace: vi.fn(async (_classCode, studentId) => ({
+    student: { id: studentId, fullName: studentId === 's2' ? '\u0042\u1ea3o Nam' : 'An Minh', active: true, classCode: 'WEB1' },
+    reports: [],
+  })),
 }));
 
 vi.mock('../../services/spy.service.js', () => ({

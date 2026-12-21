@@ -109,6 +109,7 @@ export function planCourseSwitch({
   const history = Array.isArray(classData.courseHistory) ? [...classData.courseHistory] : [];
   if (currentId) {
     history.push({
+      ...(classData.currentCourseRunId ? { courseRunId: classData.currentCourseRunId } : {}),
       programId: currentId,
       programName: previousProgramName || currentId,
       sessionsTaught,
@@ -127,6 +128,7 @@ export function planCourseSwitch({
     curriculumExerciseVisibleSessions: [],
     finalMode: nextProgram?.finalMode === 'exam' ? 'exam' : 'project',
     currentCourseStartedAt: now,
+    ...(classData.nextCourseRunId ? { currentCourseRunId: classData.nextCourseRunId } : {}),
   };
 
   const studentPatches = students
@@ -137,6 +139,7 @@ export function planCourseSwitch({
         ...(Array.isArray(student.pastCourses) ? student.pastCourses : []),
         ...(currentId
           ? [{
+              ...(classData.currentCourseRunId ? { courseRunId: classData.currentCourseRunId } : {}),
               programId: currentId,
               programName: previousProgramName || currentId,
               projectName: student.projectName || '',

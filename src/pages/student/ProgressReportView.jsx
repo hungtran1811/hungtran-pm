@@ -71,7 +71,7 @@ export function ProgressReportView({
   useEffect(() => {
     if (!student.id) return undefined;
     let cancelled = false;
-    listReportsByStudent(student.id, 20)
+    listReportsByStudent(student.id, 20, { classCode: classDoc?.classCode })
       .then((rows) => {
         if (!cancelled) setRecentReports(rows.filter((row) => row?.lessonKey));
       })
@@ -81,7 +81,7 @@ export function ProgressReportView({
     return () => {
       cancelled = true;
     };
-  }, [student.id, student.latestReportId]);
+  }, [classDoc?.classCode, student.id, student.latestReportId]);
 
   useEffect(() => {
     setForm((prev) => {
@@ -413,6 +413,7 @@ export function ProgressReportView({
       {hideHistory ? null : !embedded ? (
         <ProgressReportHistory
           studentId={student.id}
+          classCode={classDoc?.classCode}
           latestReportId={student.latestReportId}
           since={classDoc?.currentCourseStartedAt}
         />
@@ -420,6 +421,7 @@ export function ProgressReportView({
         <div className="border-t border-slate-200 pt-4 dark:border-slate-700">
           <ProgressReportHistory
             studentId={student.id}
+            classCode={classDoc?.classCode}
             latestReportId={student.latestReportId}
             since={classDoc?.currentCourseStartedAt}
             embedded

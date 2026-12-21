@@ -724,6 +724,11 @@ service cloud.firestore {
 
     // --- Collections ---
 
+    // Idempotency records for Admin-only operations such as Up Level.
+    match /adminOperations/{operationId} {
+      allow read, write: if isAdmin();
+    }
+
     match /admins/{adminId} {
       allow read: if isSignedIn() && adminId == normalizedEmail();
       allow write: if false;
@@ -749,11 +754,9 @@ service cloud.firestore {
     }
 
     match /students/{studentId} {
-      allow get: if isAdmin() || resource.data.active == true;
-      allow list: if isAdmin() || (
-        resource.data.active == true
-        && isHistoryVisibleClass(resource.data.classId)
-      );
+      // Student documents contain pastCourses and project history. Portal reads use the
+      // server-side student-workspace DTO, so raw documents stay Admin-only.
+      allow get, list: if isAdmin();
       allow create: if isAdmin();
       allow update: if isAdmin()
         || isValidPublicStudentSnapshotUpdate(studentId)
@@ -764,8 +767,7 @@ service cloud.firestore {
     }
 
     match /reports/{reportId} {
-      allow get: if isAdmin() || isReadableStudentReport(resource.data);
-      allow list: if isAdmin() || isReadableStudentReport(resource.data);
+      allow get, list: if isAdmin();
       allow create: if isAdmin() || isValidPublicReportCreate(reportId);
       allow update, delete: if isAdmin();
     }

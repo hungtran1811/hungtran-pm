@@ -27,7 +27,7 @@ export function ProjectNameSetup({ student }) {
         projectTopic: topic,
         projectProblemSolution: problem,
         projectPlannedFeatures: features,
-      });
+      }, { classCode: student.classCode });
       toast.success('Đã gửi đề xuất dự án. Giáo viên sẽ duyệt sớm.');
     } catch (error) {
       toast.error(getErrorMessage(error));
