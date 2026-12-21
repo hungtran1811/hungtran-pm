@@ -63,6 +63,31 @@ export function filterRecordsByCourse(records, classDoc, courseKey, getDate) {
   return records.filter((item) => courseWindowContains(getDate(item), scope.start, scope.end));
 }
 
+export function studentCourseResetValues() {
+  return {
+    currentStatus: DEFAULT_STATUS,
+    currentStage: DEFAULT_STAGE,
+    currentProgressPercent: 0,
+    currentDifficulties: '',
+    projectName: '',
+    projectNameSubmission: '',
+    projectNameStatus: '',
+    projectNameReviewNote: '',
+    projectTopic: '',
+    projectProblemSolution: '',
+    projectPlannedFeatures: '',
+    projectGithubUrl: '',
+    projectCanvaUrl: '',
+    projectSlidesUrl: '',
+    projectOtherUrl: '',
+    latestReportId: '',
+    progressStalledCount: 0,
+    lastOpenedLessonId: '',
+    lastOpenedSessionNumber: 0,
+    openedLessonIds: [],
+  };
+}
+
 export function planCourseSwitch({
   classData,
   students = [],
@@ -126,26 +151,7 @@ export function planCourseSwitch({
             }]
           : []),
       ],
-      currentStatus: DEFAULT_STATUS,
-      currentStage: DEFAULT_STAGE,
-      currentProgressPercent: 0,
-      currentDifficulties: '',
-      projectName: '',
-      projectNameSubmission: '',
-      projectNameStatus: '',
-      projectNameReviewNote: '',
-      projectTopic: '',
-      projectProblemSolution: '',
-      projectPlannedFeatures: '',
-      projectGithubUrl: '',
-      projectCanvaUrl: '',
-      projectSlidesUrl: '',
-      projectOtherUrl: '',
-      latestReportId: '',
-      progressStalledCount: 0,
-      lastOpenedLessonId: '',
-      lastOpenedSessionNumber: 0,
-      openedLessonIds: [],
+      ...studentCourseResetValues(),
     }));
 
   return {

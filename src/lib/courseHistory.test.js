@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { courseWindowContains, filterRecordsByCourse, planCourseSwitch } from './courseHistory.js';
+import {
+  courseWindowContains,
+  filterRecordsByCourse,
+  planCourseSwitch,
+  studentCourseResetValues,
+} from './courseHistory.js';
 
 const now = new Date('2026-11-23T12:00:00Z');
 const earlier = new Date('2026-06-01T00:00:00Z');
@@ -62,6 +67,19 @@ describe('planCourseSwitch', () => {
       progressPercent: 40,
       links: { github: 'https://github.com/example/cat' },
     });
+  });
+
+  it('resets students with the shared reset values and fresh arrays', () => {
+    const plan = planCourseSwitch({
+      classData: { status: 'active', curriculumProgramId: 'web' },
+      students: [{ id: 'a' }, { id: 'b' }],
+      nextProgram: { id: 'next' },
+      now,
+    });
+    const { pastCourses: _past, id: _id, ...reset } = plan.studentPatches[0];
+
+    expect(reset).toEqual(studentCourseResetValues());
+    expect(plan.studentPatches[0].openedLessonIds).not.toBe(plan.studentPatches[1].openedLessonIds);
   });
 
   it('rejects the same program and a class that is not active', () => {

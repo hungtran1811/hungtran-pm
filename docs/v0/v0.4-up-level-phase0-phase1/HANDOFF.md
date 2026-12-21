@@ -139,3 +139,162 @@ Phase 0 chỉ thêm tài liệu này. Phase 1 chỉ thêm module thuần và tes
 - Thêm `src/lib/upLevelPlanner.test.js`
 - Sửa nhỏ `src/lib/courseHistory.js`: tách danh sách giá trị reset học sinh thành hàm export dùng chung cho `planCourseSwitch` và planner (tránh hai danh sách reset lệch nhau)
 - Cập nhật tài liệu này với kết quả Phase 1
+
+## Phase 1 — Kết quả
+
+### File thay đổi
+
+| File | Thay đổi |
+|---|---|
+| `src/lib/upLevelPlanner.js` | Mới. `planUpLevel`, `resolveCurrentCourseRunId`, `resolveHistoryCourseRunIds`, `proposeTargetCourseRunId`, `stableHash`, `UP_LEVEL_PREVIEW_VERSION` |
+| `src/lib/upLevelPlanner.test.js` | Mới. 21 test |
+| `src/lib/courseHistory.js` | Tách `studentCourseResetValues()`; `planCourseSwitch` dùng lại, hành vi không đổi |
+| `src/lib/courseHistory.test.js` | Thêm 1 test: reset dùng giá trị chung và mảng mới cho mỗi học sinh |
+
+Planner chỉ import `classAccessCode.js` và `courseHistory.js` (đệ quy thêm `constants/index.js`). Không có caller nào trong app; bundle `dist` không chứa planner.
+
+### Quy tắc courseRunId
+
+| Trường hợp | Cách tính |
+|---|---|
+| Lớp có `currentCourseRunId` | Dùng nguyên giá trị (`source: "stored"`) |
+| Khóa hiện tại, lớp legacy | `cr-legacy-` + hash(`current`, mã lớp chuẩn hóa, `curriculumProgramId`, `currentCourseStartedAt` → nếu thiếu thì `createdAt` → nếu thiếu thì chỉ mã lớp) |
+| Entry `courseHistory` có `courseRunId` | Dùng nguyên giá trị |
+| Entry `courseHistory` legacy | `cr-legacy-` + hash(`history`, mã lớp, programId, startedAt, endedAt, sessionsTaught, thứ tự xuất hiện trong các entry giống hệt). Không dùng chỉ số mảng nên xóa entry khác không làm đổi id |
+| Khóa đích | `cr-` + hash(`target`, mã lớp đích chuẩn hóa, programId đích, sourceCourseRunId) |
+
+Hash là cyrb53 (53 bit, hex 14 ký tự), không mã hóa, không dùng thời gian hiện tại. Mã lớp so sánh không phân biệt hoa thường (`normalizeClassLookupInput`). `operationId = "uplevel-" + sourceCourseRunId`; `requestHash` băm phiên bản, lớp nguồn, course run nguồn/đích, mã/tên/chương trình đích, chế độ chọn và danh sách id đã chọn (đã sắp xếp).
+
+### Blocker và warning
+
+| Mã | Loại | Điều kiện |
+|---|---|---|
+| `SOURCE_MISSING` | blocker | Không có lớp nguồn |
+| `SOURCE_NOT_ACTIVE` | blocker | `status` khác `active` (completed, archived…) |
+| `SOURCE_HIDDEN` | blocker | Lớp nguồn đang ẩn |
+| `SOURCE_ALREADY_UPLEVELED` | blocker | Đã có `nextClassCode` |
+| `SOURCE_PROGRAM_MISSING` / `SOURCE_PROGRAM_MISMATCH` | blocker | Lớp chưa gắn chương trình / chương trình truyền vào không khớp |
+| `TARGET_CODE_MISSING` / `TARGET_CODE_INVALID` | blocker | Mã đích rỗng / chứa `/`, là `.`/`..`, dài hơn 100 |
+| `TARGET_SAME_AS_SOURCE` | blocker | Mã đích trùng mã nguồn |
+| `TARGET_CODE_COLLISION` | blocker | Mã đích đã tồn tại (không phân biệt hoa thường, mọi trạng thái) |
+| `TARGET_PROGRAM_MISSING` / `TARGET_PROGRAM_INACTIVE` | blocker | Thiếu/không khớp chương trình đích / chương trình đang tắt |
+| `SELECTION_UNKNOWN_STUDENT` / `SELECTION_INCLUDES_INACTIVE` | blocker | Danh sách chọn tường minh có id lạ / có học sinh inactive |
+| `NO_SELECTED_STUDENTS` | blocker | Không có học sinh active nào được chọn |
+| `LEGACY_COURSE_RUN_ID` | warning | Dùng id suy ra cho lớp legacy |
+| `SOURCE_COURSE_WINDOW_UNRELIABLE` | warning | Không xác định mốc khóa hiện tại; số bản ghi lịch sử để `null` |
+| `EARLY_UP_LEVEL` | warning | Buổi hiện tại < tổng buổi |
+| `TARGET_CODE_ALIAS_CONFLICT` | warning | Mã đích trùng mã ngắn của lớp đang mở |
+| `TARGET_CLASS_NAME_MISSING` | warning | Chưa có tên lớp đích |
+| `TARGET_SAME_PROGRAM` | warning | Lớp đích học lại cùng chương trình |
+| `STUDENTS_OUTSIDE_SOURCE` | warning | Có học sinh truyền vào không thuộc lớp nguồn (bị bỏ qua) |
+| `INACTIVE_STUDENTS_KEPT` | info | Liệt kê học sinh inactive giữ nguyên trạng thái khóa nguồn |
+
+### Preview mẫu (rút gọn, sinh bằng Node từ dữ liệu giả)
+
+```json
+{
+  "ok": true,
+  "version": "up-level-preview-v1",
+  "operation": {
+    "operationId": "uplevel-cr-legacy-17f2aa1e9045e1",
+    "requestHash": "1689000bdde55e",
+    "sourceClassCode": "WEB1",
+    "targetClassCode": "WEB2",
+    "sourceCourseRunId": "cr-legacy-17f2aa1e9045e1",
+    "targetCourseRunId": "cr-1c29afacd5d666"
+  },
+  "source": { "classCode": "WEB1", "status": "active", "programId": "web-basic", "currentSession": 12, "totalSessions": 14, "courseRunId": "cr-legacy-17f2aa1e9045e1", "courseRunIdSource": "legacy-fallback", "historyCourseRuns": [], "studentCount": 3 },
+  "target": { "classCode": "WEB2", "programId": "web-advanced", "className": "Lop Web 2", "courseRunId": "cr-1c29afacd5d666", "initialSession": 0, "initialProgressPercent": 0, "initialRecords": { "reports": 0, "projectLinks": 0, "submissions": 0, "files": 0 } },
+  "selection": { "mode": "all-active", "selectedStudentIds": ["s1", "s2"], "inactiveStudentIds": ["s3"], "excludedStudentIds": ["s3"], "selectedCount": 2, "inactiveCount": 1, "excludedCount": 1 },
+  "archive": {
+    "reports": { "sourceScope": "source-course-run", "access": "admin-only", "preserved": true, "sourceCourseRunId": "cr-legacy-17f2aa1e9045e1", "location": { "collection": "reports", "classCode": "WEB1" }, "recordCount": 1, "countReliable": true },
+    "projectLinks": { "...": "tương tự, location students.pastCourses, recordCount 1" },
+    "submissions": { "...": "tương tự, location submissions, recordCount 1" },
+    "files": { "...": "tương tự, location drive, recordCount 1" }
+  },
+  "resetPlan": {
+    "activeStudentIds": ["s1", "s2"],
+    "inactiveStudentIds": ["s3"],
+    "inactivePolicy": "keep-source-state",
+    "resetFields": ["currentStatus", "currentStage", "currentProgressPercent", "…", "openedLessonIds", "lastReportedAt", "lastOpenedAt"],
+    "mirrorFields": [{ "field": "classId", "value": "WEB2" }, { "field": "classCode", "value": "WEB2" }],
+    "preservedFields": ["id", "fullName", "fullNameKey", "active", "pastCourses", "createdAt"],
+    "appendPastCourse": true
+  },
+  "blockers": [],
+  "warnings": [
+    { "code": "LEGACY_COURSE_RUN_ID", "details": { "basis": "currentCourseStartedAt" } },
+    { "code": "EARLY_UP_LEVEL", "details": { "currentSession": 12, "totalSessions": 14 } },
+    { "code": "INACTIVE_STUDENTS_KEPT", "severity": "info", "details": { "studentIds": ["s3"] } }
+  ],
+  "writesWillOccur": false,
+  "affectedCollections": [
+    { "collection": "classes", "documentCount": 2, "operations": ["create-target-class", "complete-source-class-with-nextClassCode"] },
+    { "collection": "students", "documentCount": 2, "operations": ["append-pastCourses", "reset-current-course-fields", "mirror-target-class"] }
+  ]
+}
+```
+
+`affectedCollections` mô tả thao tác tương lai; `reports`, `submissions` và file Drive không nằm trong danh sách vì được giữ nguyên tại course run nguồn.
+
+### Ánh xạ 16 test bắt buộc
+
+| # | Test (`src/lib/upLevelPlanner.test.js` trừ khi ghi khác) |
+|---|---|
+| 1 | `returns a successful preview for a valid active source class` |
+| 2 | `selects every active student by default` |
+| 3 | `excludes inactive students from the default selection and reports them` |
+| 4 | `gives inactive students no reset plan and blocks selecting them explicitly` |
+| 5 | `resolves the same source courseRunId on repeated calls`, `never derives a courseRunId from the current time` |
+| 6 | `gives legacy course history a deterministic fallback courseRunId`, `gives a legacy class without a course start a stable id from stored fields` |
+| 7 | `blocks a target class code that already exists, ignoring case` |
+| 8 | `blocks a missing or inactive target program` |
+| 9 | `blocks a completed or archived source class` |
+| 10 | `blocks a source class that is not eligible for the approved workflow` |
+| 11 | `marks historical reports, links, submissions and files as preserved and Admin-only`, `counts only records inside the current course window…`, `does not guess history counts when the current course window is unknown` |
+| 12 | `starts target progress at zero and lists the fields that reset` |
+| 13 | `is deterministic for identical input regardless of student order` |
+| 14 | `always reports that no write will occur and does not mutate its input` |
+| 15 | `planner isolation › imports no Firestore, Firebase Admin, Netlify, Drive or browser storage code` (duyệt import đệ quy; mutation check: thêm tạm `import … from './firestore.js'` thì test fail, đã gỡ) |
+| 16 | `src/lib/courseHistory.test.js` (5 test, gồm 1 test mới cho reset dùng chung) |
+
+Thêm: `supports an explicit active selection without changing the default`, `warns about early up level, the same program and students from other classes`.
+
+### Lệnh kiểm tra và kết quả thực tế
+
+| Lệnh | Kết quả |
+|---|---|
+| `npx vitest run src/lib/upLevelPlanner.test.js` | 1 file, 21 test pass |
+| `npx vitest run src/lib/courseHistory.test.js` | 1 file, 5 test pass |
+| `npm test -- --run` (biến `VITE_*` giả giống `.github/workflows/ci.yml`) | 74 file, 419 test pass |
+| `npm run test:migration` | 40 pass, 0 fail |
+| `npm run build` | Thành công |
+| `npm run lint` | 0 error, 688 warning (bằng baseline V0.3); 4 file thay đổi chạy `eslint` riêng: 0 problem |
+| `git diff --check` | Sạch |
+| `npm run test:rules` | Không chạy: task không đổi `firestore.rules` |
+
+Chạy `npm test` khi không có biến `VITE_FIREBASE_*` thì 8 suite UI lỗi `auth/invalid-api-key` lúc import `src/config/firebase.js`; đây là điều kiện môi trường có sẵn (CI đặt biến giả), không liên quan planner.
+
+### Bằng chứng không ghi dữ liệu
+
+- `src/lib/upLevelPlanner.js` chỉ có hai import tương đối (`classAccessCode.js`, `courseHistory.js`); grep không có `firebase`, `setDoc`, `updateDoc`, `writeBatch`, `addDoc`, `deleteDoc`, `runTransaction`, `fetch(`, `localStorage`, `sessionStorage`, `indexedDB`, `googleapis`.
+- Test 15 khẳng định điều này cho toàn bộ cây import.
+- Không có file nào trong app import planner; không route, Function, rules, index hay script mới.
+- Không chạy emulator, migration, deploy, không kết nối Firebase thật. Preview mẫu sinh bằng `node` từ dữ liệu giả trong bộ nhớ.
+
+### Rủi ro và quyết định còn mở (cần owner)
+
+1. **Lúc nào lưu courseRunId**: id legacy phụ thuộc `curriculumProgramId` và `currentCourseStartedAt`; nếu Admin sửa chương trình của lớp trước khi id được lưu thì id đổi. Phase 2 cần quyết định ghi `currentCourseRunId` (và `courseHistory[].courseRunId`) khi nào.
+2. **Lớp nguồn sau Up Level**: preview giả định lớp nguồn chuyển `completed` và ghi `nextClassCode`, lớp đích ghi `previousClassCode`. Chưa có quyết định chính thức.
+3. **`NO_SELECTED_STUDENTS` là blocker**: có thể owner muốn cho phép tạo lớp đích rỗng.
+4. **Admin-only cho lịch sử chưa được thực thi**: `students.get` công khai khi active (lộ `pastCourses` kèm link cũ) và `reports` đọc được theo `memberCanRead`. Cần thiết kế rules ở phase sau, có test emulator.
+5. **Gắn courseRunId cho reports/submissions**: hiện chỉ lọc theo cửa sổ thời gian; entry `addStudiedCourse` thiếu `startedAt` nên đếm lịch sử của các khóa đó không tin cậy.
+6. **Tương quan với `planCourseSwitch`**: luồng "đổi khóa cùng lớp" vẫn tồn tại (không có UI). Cần quyết định giữ, hay thay bằng Up Level sang mã lớp mới.
+7. **Folder Drive** theo mã lớp: lớp đích sẽ có folder mới; chưa có kế hoạch liên kết folder nguồn cho Admin.
+
+### Cần duyệt trước Phase 2
+
+- Chốt các mục 1–3 ở trên.
+- Duyệt thiết kế ghi (service hoặc Netlify Function Admin-only), idempotency theo `operationId`/`requestHash`, giới hạn batch và kế hoạch rollback dữ liệu.
+- Duyệt thay đổi `firestore.rules` cho phạm vi lịch sử Admin-only kèm test emulator.
+- Duyệt UI wizard (nếu có) và nơi hiển thị preview.
