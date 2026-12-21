@@ -298,3 +298,14 @@ Chạy `npm test` khi không có biến `VITE_FIREBASE_*` thì 8 suite UI lỗi 
 - Duyệt thiết kế ghi (service hoặc Netlify Function Admin-only), idempotency theo `operationId`/`requestHash`, giới hạn batch và kế hoạch rollback dữ liệu.
 - Duyệt thay đổi `firestore.rules` cho phạm vi lịch sử Admin-only kèm test emulator.
 - Duyệt UI wizard (nếu có) và nơi hiển thị preview.
+
+## Takeover checkpoint — 2026-12-21
+
+- Worktree reviewed: `D:\Code\Project\VibeCoding\hungtran-pm-v03`
+- Branch: `cursor/v0-3-remove-showdown-knowledge-feedback`
+- HEAD before checkpoint: `1e7bf86` (`Up Level Phase 1: pure planner and preview object`)
+- Working tree before checkpoint: clean. The primary workspace at `hungtran-pm` is on `cursor/v0-2-1-release-stabilization` with unrelated uncommitted changes, so it was left untouched.
+- Phase 0/1 commits are present locally and preserved. The branch is ahead of origin by two commits and has not been pushed.
+- Validation: planner/course history 26/26, full Vitest 419/419, migration tests 40/40, build passed, lint passed with 0 errors and 688 existing warnings, diff check clean.
+- No Firestore, emulator write, migration apply, production data, rules, deploy, or push was performed.
+- Phase 2 remains blocked by the open owner decisions and security rules work listed below. The next safe vertical slice is A1 contract hardening, followed by A2 Admin-only history rules and emulator tests.
