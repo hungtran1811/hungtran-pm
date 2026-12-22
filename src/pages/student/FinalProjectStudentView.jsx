@@ -24,21 +24,7 @@ export function FinalProjectStudentView({ classDoc, program, student, onUpdateSt
   const [guideSection, setGuideSection] = useState(GUIDE_SECTIONS.overview);
   const lessonOptions = useMemo(() => buildStudentLessonOptions(classDoc, program), [classDoc, program]);
   const [workspaceLessonKey, setWorkspaceLessonKey] = useState(() => defaultLessonKey(classDoc, program));
-  const [links, setLinks] = useState({
-    githubUrl: student?.projectGithubUrl || '',
-    canvaUrl: student?.projectCanvaUrl || '',
-    slidesUrl: student?.projectSlidesUrl || '',
-    otherUrl: student?.projectOtherUrl || '',
-  });
-
-  useEffect(() => {
-    setLinks({
-      githubUrl: student?.projectGithubUrl || '',
-      canvaUrl: student?.projectCanvaUrl || '',
-      slidesUrl: student?.projectSlidesUrl || '',
-      otherUrl: student?.projectOtherUrl || '',
-    });
-  }, [student?.id, student?.projectGithubUrl, student?.projectCanvaUrl, student?.projectSlidesUrl, student?.projectOtherUrl]);
+  const [links, setLinks] = useState({ githubUrl: '', canvaUrl: '', slidesUrl: '', otherUrl: '' });
 
   useEffect(() => {
     setWorkspaceLessonKey((prev) => {
@@ -47,12 +33,6 @@ export function FinalProjectStudentView({ classDoc, program, student, onUpdateSt
     });
   }, [lessonOptions, classDoc, program]);
 
-  const currentStage =
-    student?.currentStage && STAGES.includes(student.currentStage)
-      ? student.currentStage
-      : STAGES[0];
-  const nameApproved = isProjectNameApproved(student);
-  const progressPercent = Number(student?.currentProgressPercent) || 0;
 
   const openGuide = (section = GUIDE_SECTIONS.overview) => {
     setGuideSection(section);
@@ -65,30 +45,7 @@ export function FinalProjectStudentView({ classDoc, program, student, onUpdateSt
 
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl border border-brand-200 bg-gradient-to-r from-brand-50 to-white px-4 py-4 dark:border-brand-500/30 dark:from-brand-500/10 dark:to-slate-900 sm:px-5">
-        <div className="flex items-start justify-between gap-3">
-          <p className="text-xs font-semibold uppercase tracking-wider text-brand-600 dark:text-brand-400">
-            Dự án của em
-          </p>
-          {nameApproved ? (
-            <span className="text-xl font-bold tabular-nums text-brand-600 dark:text-brand-300">
-              {progressPercent}%
-            </span>
-          ) : null}
-        </div>
-        {!nameApproved ? (
-          <div className="mt-2">
-            <Badge tone="amber">Chưa có tên dự án được duyệt</Badge>
-          </div>
-        ) : null}
-        {nameApproved ? (
-          <ProjectSummaryDisclosure student={{ ...student, currentStage }} className="mt-2" />
-        ) : (
-          <div className="mt-2">
-            <Badge tone={STAGE_TONES[currentStage] || 'slate'}>{currentStage}</Badge>
-          </div>
-        )}
-      </div>
+      <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300">Thông tin dự án và tiến độ do giáo viên quản lý. Em có thể nộp file theo buổi đã mở.</div>
 
       <article className="card overflow-hidden">
         <div className="flex gap-1 overflow-x-auto border-b border-line bg-soft px-2 py-2 sm:px-3">
@@ -198,7 +155,6 @@ export function FinalProjectStudentView({ classDoc, program, student, onUpdateSt
               <ProgressReportHistory
                 studentId={student.id}
                 classCode={classDoc?.classCode}
-                latestReportId={student.latestReportId}
                 since={classDoc?.currentCourseStartedAt}
                 embedded
               />

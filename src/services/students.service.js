@@ -20,8 +20,8 @@ import { toStudentModel } from '../models/index.js';
 import { normalizeKey } from '../lib/firestore.js';
 import { validateProjectLinks } from '../lib/projectLinks.js';
 import { isLegacyUnapprovedProject, meaningfulProjectName } from '../lib/classFinalMode.js';
+import { postStudentAction } from './studentGate.service.js';
 import { DEFAULT_STAGE, DEFAULT_STATUS } from '../constants/index.js';
-import { fetchStudentWorkspace } from './studentGate.service.js';
 
 function studentsRef() {
   return collection(appDb(), 'students');
@@ -135,41 +135,20 @@ export async function markAllStudentsCompletedForClass(classCode) {
   return snapshot.docs.length;
 }
 
-export async function getStudent(studentId, { classCode = '' } = {}) {
-  if (classCode) {
-    const result = await fetchStudentWorkspace(classCode, studentId);
-    return result.student || null;
-  }
+export async function getStudent(studentId) {
   const snapshot = await getDoc(doc(appDb(), 'students', studentId));
   return snapshot.exists() ? toStudentModel(snapshot) : null;
 }
 
-/** HS: ghi nhận đã mở bài giảng (sync server cho giáo viên theo dõi). */
-const MAX_OPENED_LESSON_IDS = 200;
-
-export async function recordLessonOpened(studentId, classCode, lessonId, sessionNumber, knownOpenedLessonIds = null) {
-  if (!studentId || !classCode || !lessonId) return;
-
-  const ref = doc(appDb(), 'students', studentId);
-  let currentIds = Array.isArray(knownOpenedLessonIds) ? knownOpenedLessonIds : null;
-  if (!currentIds) {
-    const snap = await getDoc(ref);
-    if (!snap.exists()) return;
-    currentIds = Array.isArray(snap.data().openedLessonIds) ? snap.data().openedLessonIds : [];
-  }
-  let openedLessonIds = currentIds.includes(lessonId) ? currentIds : [...currentIds, lessonId];
-  if (openedLessonIds.length > MAX_OPENED_LESSON_IDS) {
-    openedLessonIds = openedLessonIds.slice(openedLessonIds.length - MAX_OPENED_LESSON_IDS);
-  }
-
-  const lastOpenedSessionNumber = Math.max(1, Math.min(50, Number(sessionNumber) || 1));
-
-  await updateDoc(ref, {
-    lastOpenedLessonId: lessonId,
-    lastOpenedSessionNumber,
-    lastOpenedAt: serverTimestamp(),
-    openedLessonIds,
-    updatedAt: serverTimestamp(),
+/** HS: ghi nhận đã mở bài giảng qua function, giáo viên vẫn xem trên hồ sơ. */
+export async function recordLessonOpened(studentId, classCode, lessonId, sessionNumber, studentName) {
+  if (!studentId || !classCode || !lessonId || !studentName) return;
+  await postStudentAction({
+    action: 'record-lesson',
+    classCode,
+    studentId,
+    studentName,
+    form: { lessonId, sessionNumber: Number(sessionNumber) || 1 },
   });
 }
 
@@ -221,11 +200,13 @@ export async function updateStudent(studentId, payload) {
 }
 
 export async function submitProjectName(studentId, {
+  classCode,
+  studentName,
   projectName,
   projectTopic,
   projectProblemSolution,
   projectPlannedFeatures,
-}, { classCode = '' } = {}) {
+}) {
   const trimmed = String(projectName || '').trim();
   const topic = String(projectTopic || '').trim();
   const problem = String(projectProblemSolution || '').trim();
@@ -256,47 +237,41 @@ export async function submitProjectName(studentId, {
     throw new Error('Các tính năng dự kiến tối đa 800 ký tự.');
   }
 
-  const student = await getStudent(studentId, { classCode });
-  if (!student?.active) {
-    throw new Error('Học sinh không hợp lệ.');
-  }
-  const status = student.projectNameStatus || '';
-  if (status === 'pending') {
-    throw new Error('Tên dự án đang chờ giáo viên duyệt.');
-  }
-  if (status === 'approved') {
-    throw new Error('Tên dự án đã được duyệt.');
-  }
-  if (!status && meaningfulProjectName(student.projectName)) {
-    throw new Error('Tên dự án đang chờ giáo viên duyệt.');
-  }
-  await updateDoc(doc(appDb(), 'students', studentId), {
-    projectNameSubmission: trimmed,
-    projectNameStatus: 'pending',
-    projectNameReviewNote: '',
-    projectNameSubmittedAt: serverTimestamp(),
-    projectTopic: topic,
-    projectProblemSolution: problem,
-    projectPlannedFeatures: features,
-    updatedAt: serverTimestamp(),
+  const result = await postStudentAction({
+    action: 'submit-proposal',
+    classCode,
+    studentId,
+    studentName,
+    form: {
+      projectName: trimmed,
+      projectTopic: topic,
+      projectProblemSolution: problem,
+      projectPlannedFeatures: features,
+    },
   });
+  // No device receipt: the neutral answer is not evidence that the proposal was stored.
+  return result?.message;
 }
 
-export async function submitProjectLinks(studentId, { githubUrl, canvaUrl, slidesUrl, otherUrl }, { classCode = '' } = {}) {
-  const validated = validateProjectLinks({ githubUrl, canvaUrl, slidesUrl, otherUrl });
+export async function submitProjectLinks(studentId, links, { classCode, studentName, confirmClear = [] } = {}) {
+  const validated = validateProjectLinks(links);
   if (validated.error) {
     throw new Error(validated.error);
   }
-  const student = await getStudent(studentId, { classCode });
-  if (!student?.active) {
-    throw new Error('Học sinh không hợp lệ.');
-  }
-  await updateDoc(doc(appDb(), 'students', studentId), {
-    projectGithubUrl: validated.githubUrl,
-    projectCanvaUrl: validated.canvaUrl,
-    projectSlidesUrl: validated.slidesUrl,
-    projectOtherUrl: validated.otherUrl,
-    updatedAt: serverTimestamp(),
+  await postStudentAction({
+    action: 'update-links',
+    classCode,
+    studentId,
+    studentName,
+    form: {
+      links: {
+        github: validated.githubUrl,
+        canva: validated.canvaUrl,
+        slides: validated.slidesUrl,
+        other: validated.otherUrl,
+      },
+      confirmClear,
+    },
   });
 }
 

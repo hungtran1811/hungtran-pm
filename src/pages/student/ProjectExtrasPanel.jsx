@@ -35,10 +35,10 @@ function AccordionSection({ icon: Icon, title, hint, badge, defaultOpen = false,
 }
 
 export function ProjectExtrasPanel({ classDoc, student, links, onChangeLink, onOpenGuide, disabled = false }) {
-  const hasGithub = Boolean(student.projectGithubUrl?.trim());
-  const hasCanva = Boolean(student.projectCanvaUrl?.trim());
-  const hasSlides = Boolean(student.projectSlidesUrl?.trim());
-  const hasOther = Boolean(student.projectOtherUrl?.trim());
+  const hasGithub = false;
+  const hasCanva = false;
+  const hasSlides = false;
+  const hasOther = false;
   const linkParts = [
     hasGithub ? 'GitHub' : null,
     hasCanva ? 'Canva' : null,

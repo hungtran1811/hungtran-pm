@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { subscribeClass } from '../../../services/classes.service.js';
-import { subscribeActiveStudentsByClass } from '../../../services/students.service.js';
 import { subscribeCurriculumProgram } from '../../../services/curriculum.service.js';
 import { getErrorMessage } from '../../../lib/firestore.js';
-import { fetchStudentWorkspace, resolveClassCode } from '../../../services/studentGate.service.js';
+import { fetchClassContext, fetchClassRoster, resolveClassCode } from '../../../services/studentGate.service.js';
 import { useToast } from '../../../ui/components/Toast.jsx';
 
 export function studentStorageKey(classCode) {
@@ -29,7 +27,7 @@ export function useStudentClassRoster({ classCode, navigate }) {
   });
   const [selectedStudent, setSelectedStudent] = useState(null);
   const locationSearchRef = useRef('');
-  const rosterEpoch = useRef(0);
+  const requestEpoch = useRef(0);
   const toastRef = useRef(toast);
   toastRef.current = toast;
 
@@ -39,109 +37,75 @@ export function useStudentClassRoster({ classCode, navigate }) {
 
   useEffect(() => {
     if (!classCode) return undefined;
-    const epoch = rosterEpoch.current + 1;
-    rosterEpoch.current = epoch;
+    const epoch = requestEpoch.current + 1;
+    requestEpoch.current = epoch;
+    let cancelled = false;
+    const isCurrent = () => !cancelled && requestEpoch.current === epoch;
     setLoading(true);
     setError('');
     setStudents([]);
+    setSelectedStudent(null);
     setRosterError('');
     setRosterLoading(true);
     setClassDoc(null);
 
-    let cancelled = false;
-    const isCurrent = () => !cancelled && rosterEpoch.current === epoch;
-    const unsubscribeClass = subscribeClass(
-      classCode,
-      (cls) => {
+    const loadRoster = (canonicalCode) => fetchClassRoster(canonicalCode)
+      .then((payload) => {
         if (!isCurrent()) return;
-        if (!cls) {
-          resolveClassCode(classCode)
-            .then((result) => {
-              if (!isCurrent()) return;
-              if (result.status === 'resolved' && result.canonicalClassCode !== classCode) {
-                navigate(`/c/${encodeURIComponent(result.canonicalClassCode)}${locationSearchRef.current}`, { replace: true });
-                return;
-              }
-              setError(
-                result.status === 'ambiguous'
-                  ? result.message
-                  : result.status === 'unavailable'
-                    ? 'Lớp học này hiện không mở. Vui lòng liên hệ giáo viên.'
-                    : 'Không tìm thấy lớp học với mã này.',
-              );
-              setClassDoc(null);
-              setStudents([]);
-              setRosterLoading(false);
-              setLoading(false);
-            })
-            .catch(() => {
-              if (!isCurrent()) return;
-              setError('Không tìm thấy lớp học với mã này.');
-              setClassDoc(null);
-              setStudents([]);
-              setRosterLoading(false);
-              setLoading(false);
-            });
-          return;
-        }
-        if (cls.hidden || !['active', 'completed', 'archived'].includes(cls.status)) {
-          setError('Lớp học này hiện không mở. Vui lòng liên hệ giáo viên.');
-          setClassDoc(null);
-          setStudents([]);
+        setStudents(Array.isArray(payload.students) ? payload.students : []);
+        setRosterError('');
+        setRosterLoading(false);
+      })
+      .catch((rosterFailure) => {
+        if (!isCurrent()) return;
+        setRosterError(rosterFailure.message || 'Không tải được danh sách học sinh.');
+        setRosterLoading(false);
+      });
+
+    fetchClassContext(classCode)
+      .then(async (payload) => {
+        if (!isCurrent()) return;
+        setClassDoc(payload.class);
+        setLoading(false);
+        await loadRoster(payload.class.classCode);
+      })
+      .catch((contextError) => {
+        if (!isCurrent()) return;
+        if (contextError.status !== 404) {
+          setError(contextError.message || 'Không tải được lớp học.');
           setRosterLoading(false);
           setLoading(false);
           return;
         }
-        setClassDoc(cls);
-        setLoading(false);
-      },
-      (err) => {
-        if (!isCurrent()) return;
-        const msg = getErrorMessage(err);
-        setError(
-          err?.code === 'permission-denied'
-            ? 'Không đọc được lớp này. Kiểm tra mã lớp hoặc nhờ giáo viên mở lớp (trạng thái đang hoạt động).'
-            : msg,
-        );
-        setRosterLoading(false);
-        setLoading(false);
-      },
-    );
+        resolveClassCode(classCode)
+          .then((result) => {
+            if (!isCurrent()) return;
+            if (result.status === 'resolved' && result.canonicalClassCode && result.canonicalClassCode !== classCode) {
+              navigate(`/c/${encodeURIComponent(result.canonicalClassCode)}${locationSearchRef.current}`, { replace: true });
+              return;
+            }
+            setError(
+              result.status === 'ambiguous'
+                ? result.message
+                : result.status === 'unavailable'
+                  ? 'Lớp học này hiện không mở. Vui lòng liên hệ giáo viên.'
+                  : 'Không tìm thấy lớp học với mã này.',
+            );
+            setRosterLoading(false);
+            setLoading(false);
+          })
+          .catch(() => {
+            if (!isCurrent()) return;
+            setError('Không tìm thấy lớp học với mã này.');
+            setRosterLoading(false);
+            setLoading(false);
+          });
+      });
 
     return () => {
       cancelled = true;
-      if (rosterEpoch.current === epoch) rosterEpoch.current += 1;
-      unsubscribeClass();
     };
-  }, [classCode, navigate]);
-
-  useEffect(() => {
-    const rosterClassCode = classDoc?.classCode;
-    if (!rosterClassCode) return undefined;
-    const epoch = rosterEpoch.current;
-    let cancelled = false;
-    setRosterLoading(true);
-    setRosterError('');
-    const unsubscribe = subscribeActiveStudentsByClass(
-      rosterClassCode,
-      (rows) => {
-        if (cancelled || rosterEpoch.current !== epoch) return;
-        setStudents(rows);
-        setRosterError('');
-        setRosterLoading(false);
-      },
-      (err) => {
-        if (cancelled || rosterEpoch.current !== epoch) return;
-        setRosterError(getErrorMessage(err));
-        setRosterLoading(false);
-        toastRef.current.error(getErrorMessage(err));
-      },
-    );
-    return () => {
-      cancelled = true;
-      unsubscribe();
-    };
-  }, [classDoc?.classCode, rosterRetry]);
+  }, [classCode, navigate, rosterRetry]);
 
   useEffect(() => {
     if (!classDoc?.curriculumProgramId) {
@@ -151,39 +115,29 @@ export function useStudentClassRoster({ classCode, navigate }) {
     return subscribeCurriculumProgram(
       classDoc.curriculumProgramId,
       (data) => setProgram(data),
-      (err) => toast.error(getErrorMessage(err)),
+      (err) => toastRef.current.error(getErrorMessage(err)),
       { full: false },
     );
-  }, [classDoc?.curriculumProgramId, toast]);
+  }, [classDoc?.curriculumProgramId]);
 
   useEffect(() => {
     if (!selectedStudentId) {
       setSelectedStudent(null);
       return;
     }
-    const saved = students.find((s) => s.id === selectedStudentId);
-    if (saved) setSelectedStudent(saved);
-  }, [students, selectedStudentId]);
-
-  useEffect(() => {
-    if (!selectedStudentId || !classDoc?.classCode) {
-      return undefined;
+    const saved = students.find((student) => student.id === selectedStudentId);
+    if (saved) {
+      setSelectedStudent({ ...saved, classCode: classDoc?.classCode || classCode });
+    } else if (!rosterLoading && !rosterError) {
+      setSelectedStudentId(null);
+      setSelectedStudent(null);
+      try {
+        localStorage.removeItem(studentStorageKey(classCode));
+      } catch {
+        // ignore storage failures
+      }
     }
-    let cancelled = false;
-    const rosterClassCode = classDoc.classCode;
-    fetchStudentWorkspace(rosterClassCode, selectedStudentId)
-      .then((result) => {
-        if (cancelled || !result?.student?.active) return;
-        setSelectedStudent(result.student);
-      })
-      .catch((error) => {
-        if (!cancelled) toastRef.current.error(getErrorMessage(error));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [classDoc?.classCode, selectedStudentId]);
-
+  }, [students, selectedStudentId, rosterLoading, rosterError, classDoc?.classCode, classCode]);
 
   return {
     loading,

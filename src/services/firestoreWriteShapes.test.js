@@ -72,6 +72,10 @@ const candidateMock = vi.hoisted(() => ({
   firstExistingDoc: null,
 }));
 
+const gateMock = vi.hoisted(() => ({
+  postStudentAction: vi.fn(async () => ({ message: 'Đã tiếp nhận yêu cầu.' })),
+}));
+
 vi.mock('../config/firebase.js', () => ({
   db: { __db: true },
 }));
@@ -79,6 +83,8 @@ vi.mock('../config/firebase.js', () => ({
 vi.mock('../lib/firestoreCandidates.js', () => ({
   getFirstExistingDoc: vi.fn(async () => candidateMock.firstExistingDoc),
 }));
+
+vi.mock('./studentGate.service.js', () => gateMock);
 
 vi.mock('firebase/firestore', () => ({
   Timestamp: class Timestamp {},
@@ -123,8 +129,8 @@ beforeEach(() => {
 });
 
 describe('student Firestore write shapes', () => {
-  it('creates a progress report and mirrors latest progress onto the student snapshot', async () => {
-    await submitProgressReport({
+  it('routes progress report submission through the neutral student action endpoint', async () => {
+    const result = await submitProgressReport({
       student,
       classDoc,
       form: {
@@ -142,26 +148,14 @@ describe('student Firestore write shapes', () => {
       },
     });
 
-    expect(firestoreMock.state.batchOps).toHaveLength(2);
-    const [reportOp, studentOp] = firestoreMock.state.batchOps;
-    expect(reportOp).toMatchObject({ type: 'set' });
-    expect(reportOp.ref.path).toBe('reports/generated-1');
-    expect(reportOp.data).toMatchObject({
+    expect(result).toBe('Đã tiếp nhận yêu cầu.');
+    expect(gateMock.postStudentAction).toHaveBeenCalledWith(expect.objectContaining({
+      action: 'submit-report',
       classCode: 'PY101',
       studentId: 'student-1',
-      projectName: 'Weather App',
-      progressPercent: 45,
-      lessonKey: 'L02',
-      source: 'student-form',
-      projectOtherUrl: 'https://example.com/app',
-    });
-    expect(studentOp).toMatchObject({ type: 'update' });
-    expect(studentOp.ref.path).toBe('students/student-1');
-    expect(studentOp.data).toMatchObject({
-      currentProgressPercent: 45,
-      latestReportId: 'generated-1',
-      progressStalledCount: 0,
-      projectOtherUrl: 'https://example.com/app',
-    });
+      studentName: 'An Nguyen',
+      form: expect.objectContaining({ progressPercent: 45, lessonKey: 'L02' }),
+    }));
+    expect(firestoreMock.state.batchOps).toHaveLength(0);
   });
 });

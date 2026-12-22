@@ -754,24 +754,15 @@ service cloud.firestore {
     }
 
     match /students/{studentId} {
-      // Student documents contain pastCourses and project history. Portal reads use the
-      // server-side student-workspace DTO, so raw documents stay Admin-only.
-      allow get, list: if isAdmin();
-      allow create: if isAdmin();
-      allow update: if isAdmin()
-        || isValidPublicStudentSnapshotUpdate(studentId)
-        || isValidPublicProjectLinksUpdate(studentId)
-        || isValidPublicProjectNameSubmit(studentId)
-        || isValidPublicLessonProgressUpdate(studentId);
-      allow delete: if isAdmin();
+      // Student documents contain private progress and history. Student writes use the
+      // server-side student-action function, which validates class and roster identity.
+      allow read, write: if isAdmin();
     }
 
     match /reports/{reportId} {
-      allow get, list: if isAdmin();
-      allow create: if isAdmin() || isValidPublicReportCreate(reportId);
-      allow update, delete: if isAdmin();
+      // Reports are Admin-only. Student submissions are committed by student-action.
+      allow read, write: if isAdmin();
     }
-
     match /submissions/{docId} {
       allow read: if isAdmin();
       allow create: if false;

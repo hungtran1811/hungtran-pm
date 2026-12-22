@@ -11,6 +11,8 @@ import { handler as getLessonHtml } from '../netlify/functions/drive-get-lesson-
 import { handler as deleteLessonHtml } from '../netlify/functions/drive-delete-lesson-html.js';
 import { handler as classResolve } from '../netlify/functions/class-resolve.js';
 import { handler as classRoster } from '../netlify/functions/class-roster.js';
+import { handler as classContext } from '../netlify/functions/class-context.js';
+import { handler as studentAction } from '../netlify/functions/student-action.js';
 import { handler as classAccessAudit } from '../netlify/functions/class-access-audit.js';
 
 const handlers = new Map([
@@ -36,9 +38,13 @@ const handlers = new Map([
   ['/.netlify/functions/drive-delete-lesson-html', deleteLessonHtml],
   ['/class-resolve', classResolve],
   ['/class-roster', classRoster],
+  ['/class-context', classContext],
+  ['/student-action', studentAction],
   ['/class-access-audit', classAccessAudit],
   ['/.netlify/functions/class-resolve', classResolve],
   ['/.netlify/functions/class-roster', classRoster],
+  ['/.netlify/functions/class-context', classContext],
+  ['/.netlify/functions/student-action', studentAction],
   ['/.netlify/functions/class-access-audit', classAccessAudit],
 ]);
 

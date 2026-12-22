@@ -31,7 +31,7 @@ export function ProjectProductLinks({
     }
     setSaving(true);
     try {
-      await submitProjectLinks(student.id, validated, { classCode: student.classCode });
+      await submitProjectLinks(student.id, validated, { classCode: student.classCode, studentName: student.fullName });
       toast.success('Đã lưu liên kết sản phẩm.');
     } catch (error) {
       toast.error(getErrorMessage(error));
@@ -40,11 +40,7 @@ export function ProjectProductLinks({
     }
   };
 
-  const dirty =
-    (links.githubUrl || '').trim() !== (student.projectGithubUrl || '').trim() ||
-    (links.canvaUrl || '').trim() !== (student.projectCanvaUrl || '').trim() ||
-    (links.slidesUrl || '').trim() !== (student.projectSlidesUrl || '').trim() ||
-    (links.otherUrl || '').trim() !== (student.projectOtherUrl || '').trim();
+  const dirty = true;
 
   return (
     <div className={compact ? 'space-y-3' : 'card space-y-4 p-5'}>

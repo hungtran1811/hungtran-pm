@@ -344,10 +344,10 @@ describe('student-facing Firestore rules', () => {
     await assertFails(batch.commit());
   });
 
-  it('allows a complete four-field project proposal in an active project class', async () => {
+  it('denies a direct project proposal write because student writes use student-action', async () => {
     const db = publicDb();
 
-    await assertSucceeds(
+    await assertFails(
       db.doc(`students/${PROPOSAL_STUDENT_ID}`).update(projectProposalSubmission()),
     );
   });
@@ -418,7 +418,7 @@ describe('student-facing Firestore rules', () => {
     await assertFails(db.doc(`students/${studentId}`).update(projectProposalSubmission()));
   });
 
-  it('allows progress report create with the matching student snapshot update', async () => {
+  it('denies a direct progress report write because reports are Admin-only', async () => {
     const db = publicDb();
     const reportId = 'report-1';
     const batch = db.batch();
@@ -460,7 +460,7 @@ describe('student-facing Firestore rules', () => {
       updatedAt: serverTimestamp(),
     });
 
-    await assertSucceeds(batch.commit());
+    await assertFails(batch.commit());
   });
 
   it('denies a progress report without a valid lessonKey', async () => {
@@ -528,10 +528,10 @@ describe('student-facing Firestore rules', () => {
     );
   });
 
-  it('allows saving an extra product link and rejects a non-https value', async () => {
+  it('denies direct product link writes because student documents are Admin-only', async () => {
     const db = publicDb();
 
-    await assertSucceeds(
+    await assertFails(
       db.doc(`students/${FINAL_STUDENT_ID}`).update({
         projectGithubUrl: 'https://github.com/example/final-learning-app',
         projectCanvaUrl: '',
@@ -716,7 +716,7 @@ describe('student-facing Firestore rules', () => {
     }));
   });
 
-  it('rejects a progress report sent again within 20 seconds', async () => {
+  it('rejects direct progress writes regardless of report timing', async () => {
     await testEnv.withSecurityRulesDisabled(async (context) => {
       await context.firestore().doc(`students/${FINAL_STUDENT_ID}`).update({
         lastReportedAt: firebase.firestore.Timestamp.now(),
@@ -764,4 +764,3 @@ describe('student-facing Firestore rules', () => {
     await assertFails(batch.commit());
   });
 });
-

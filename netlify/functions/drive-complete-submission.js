@@ -30,6 +30,11 @@ function filePayload(doc) {
   };
 }
 
+/** Replay responses never echo stored submission metadata. */
+export function replayPayload() {
+  return { ok: true, replay: true };
+}
+
 function batchPayload(docs, extra = {}) {
   const files = docs.map((doc) => filePayload(doc));
   const first = files[0] || {};
@@ -118,7 +123,7 @@ export async function handler(event) {
 
     if (sessionSnaps.every((snap) => !snap.exists)) {
       const existing = (await loadExistingDocs(db, items.map((item) => item.driveFileId))).filter(Boolean);
-      if (existing.length === items.length) return json(200, batchPayload(existing));
+      if (existing.length === items.length) return json(200, replayPayload());
       return json(404, { error: 'Phiên nộp bài đã hết hạn hoặc không tồn tại.' });
     }
 
@@ -286,7 +291,7 @@ export async function handler(event) {
     });
 
     if (result.existing) {
-      return json(200, batchPayload(result.existing));
+      return json(200, replayPayload());
     }
 
     console.log(

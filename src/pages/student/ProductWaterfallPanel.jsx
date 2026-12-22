@@ -11,9 +11,7 @@ export function ProductWaterfallPanel({
   onOpenLessons,
   onOpenSubmitGuide,
 }) {
-  const currentStage = student?.currentStage && STAGES.includes(student.currentStage)
-    ? student.currentStage
-    : STAGES[0];
+  const currentStage = STAGES[0];
   const [selectedStage, setSelectedStage] = useState(currentStage);
   const guide = getWaterfallStage(selectedStage);
   const selectedIndex = waterfallStageIndex(selectedStage);

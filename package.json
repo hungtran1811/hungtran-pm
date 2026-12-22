@@ -40,6 +40,8 @@
     "test": "vitest run",
     "test:migration": "node --test scripts/lesson-html-migration-lib.test.js scripts/lesson-presentation-migration-lib.test.js",
     "test:rules": "firebase emulators:exec --only firestore \"vitest run --config vitest.rules.config.js\"",
+    "test:uplevel:emulator": "firebase emulators:exec --only firestore,auth \"node scripts/up-level-emulator-test.mjs\"",
+    "probe:security:gate1": "firebase emulators:exec --only firestore \"node scripts/security/gate1-api-probe.mjs\"",
     "test:watch": "vitest"
   },
   "dependencies": {
