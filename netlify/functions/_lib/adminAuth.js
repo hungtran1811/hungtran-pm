@@ -1,4 +1,5 @@
 import { verifyFirebaseIdToken } from '../../../src/lib/firebaseIdToken.js';
+import { getAuth as getAdminAuth } from 'firebase-admin/auth';
 import { getAdminDb, getFirebaseProjectId } from './firebaseAdmin.js';
 import { logFunctionError } from './functionLog.js';
 
@@ -21,7 +22,9 @@ export async function requireAdmin(event) {
 
   try {
     const db = getAdminDb();
-    const claims = await verifyFirebaseIdToken(token, getFirebaseProjectId());
+    const claims = process.env.FIREBASE_AUTH_EMULATOR_HOST
+      ? await getAdminAuth().verifyIdToken(token)
+      : await verifyFirebaseIdToken(token, getFirebaseProjectId());
     if (!claims) {
       return { ok: false, status: 401, error: 'Phiên đăng nhập không hợp lệ. Hãy đăng xuất rồi đăng nhập lại.' };
     }

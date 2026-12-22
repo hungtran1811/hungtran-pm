@@ -20,11 +20,13 @@ process.env.VITE_FIREBASE_STORAGE_BUCKET = `${projectId}.appspot.com`;
 process.env.VITE_FIREBASE_MESSAGING_SENDER_ID = '123456789';
 process.env.VITE_FIREBASE_APP_ID = '1:123456789:web:smoke';
 
-const [{ getAdminDb }, { getAuth: getAdminAuth }, webAuth, upLevel] = await Promise.all([
+const [{ getAdminDb }, { getAuth: getAdminAuth }, { executeUpLevelTransaction }, webAuth, { handler: upLevelHandler }] = await Promise.all([
   import('../netlify/functions/_lib/firebaseAdmin.js'),
   import('firebase-admin/auth'),
+  import('../netlify/functions/_lib/upLevelTransaction.js'),
   import('firebase/auth'),
-  import('../src/services/upLevel.service.js'),
+  import('../netlify/functions/up-level.js'),
+  import('../src/config/firebase.js'),
 ]);
 const db = getAdminDb();
 const adminAuth = getAdminAuth();
@@ -49,21 +51,47 @@ await db.doc('classes/SRC2').set({
   curriculumProgramId: 'source', curriculumPhase: 'learning', curriculumCurrentSession: 2,
   currentCourseRunId: 'run-src-2',
 });
+await db.doc('classes/SRC3').set({
+  classCode: 'SRC3', className: 'Concurrent source', status: 'active', hidden: false,
+  curriculumProgramId: 'source', curriculumPhase: 'learning', curriculumCurrentSession: 8,
+  currentCourseRunId: 'run-src-3',
+});
+await db.doc('students/concurrent-1').set({ id: 'concurrent-1', fullName: 'Concurrent One', classId: 'SRC3', classCode: 'SRC3', active: true, pastCourses: [] });
 const credential = await webAuth.signInWithEmailAndPassword(webAuth.getAuth(), email, password);
-assert.equal(credential.user.email, email);
-await assert.rejects(() => upLevel.executeUpLevel({
+const idToken = await credential.user.getIdToken();
+const callUpLevel = async (body) => upLevelHandler({
+  httpMethod: 'POST',
+  headers: { authorization: `Bearer ${idToken}` },
+  body: JSON.stringify(body),
+});
+const collisionResponse = await callUpLevel({
   sourceClassCode: 'SRC2', targetClassCode: 'TAKEN', targetClassName: 'Taken', targetProgramId: 'target', selectedStudentIds: [],
-}), /đã tồn tại|tồn tại/i);
-const first = await upLevel.executeUpLevel({
+});
+assert.equal(collisionResponse.statusCode, 400);
+assert.match(JSON.parse(collisionResponse.body).error, /đã tồn tại|tồn tại/i);
+const concurrentResults = await Promise.allSettled([
+  executeUpLevelTransaction(db, { sourceClassCode: 'SRC3', targetClassCode: 'DST3A', targetClassName: 'Target A', targetProgramId: 'target', selectedStudentIds: ['concurrent-1'] }),
+  executeUpLevelTransaction(db, { sourceClassCode: 'SRC3', targetClassCode: 'DST3B', targetClassName: 'Target B', targetProgramId: 'target', selectedStudentIds: ['concurrent-1'] }),
+]);
+assert.equal(concurrentResults.filter((result) => result.status === 'fulfilled').length, 1);
+assert.equal(concurrentResults.filter((result) => result.status === 'rejected').length, 1);
+assert.match(concurrentResults.find((result) => result.status === 'rejected').reason.message, /Operation này đã được dùng|đã có lớp kế tiếp/i);
+const firstResponse = await callUpLevel({
   sourceClassCode: 'SRC1', targetClassCode: 'DST1', targetClassName: 'Target', targetProgramId: 'target', selectedStudentIds: ['active-1'],
 });
+assert.equal(firstResponse.statusCode, 200);
+const first = JSON.parse(firstResponse.body);
 assert.equal(first.alreadyCompleted, false);
 assert.match(first.targetCourseRunId, /^cr-/);
-const retry = await upLevel.executeUpLevel({
+const retryResponse = await callUpLevel({
   sourceClassCode: 'SRC1', targetClassCode: 'DST1', targetClassName: 'Target', targetProgramId: 'target', selectedStudentIds: ['active-1'], expectedRequestHash: first.requestHash,
 });
+assert.equal(retryResponse.statusCode, 200);
+const retry = JSON.parse(retryResponse.body);
 assert.equal(retry.alreadyCompleted, true);
-await assert.rejects(() => upLevel.executeUpLevel({ sourceClassCode: 'SRC1', targetClassCode: 'DST1', targetClassName: 'Other', targetProgramId: 'target', selectedStudentIds: ['active-1'], expectedRequestHash: 'wrong-hash' }), /Operation này đã được dùng/);
+const mismatchResponse = await callUpLevel({ sourceClassCode: 'SRC1', targetClassCode: 'DST1', targetClassName: 'Other', targetProgramId: 'target', selectedStudentIds: ['active-1'], expectedRequestHash: 'wrong-hash' });
+assert.equal(mismatchResponse.statusCode, 409);
+assert.match(JSON.parse(mismatchResponse.body).error, /Operation này đã được dùng/);
 const source = (await db.doc('classes/SRC1').get()).data();
 const target = (await db.doc('classes/DST1').get()).data();
 const active = (await db.doc('students/active-1').get()).data();
@@ -80,4 +108,4 @@ assert.equal(inactive.classId, 'SRC1');
 assert.equal(inactive.currentProgressPercent, 33);
 assert.equal(typeof source.courseHistory.at(-1).endedAt.toDate, 'function');
 assert.equal(operation.status, 'completed');
-console.log(JSON.stringify({ projectId, first, retry, source: { status: source.status, nextClassCode: source.nextClassCode, history: source.courseHistory.length }, target: { currentCourseRunId: target.currentCourseRunId, session: target.curriculumCurrentSession }, active: { classId: active.classId, progress: active.currentProgressPercent, pastCourses: active.pastCourses.length }, inactive: { classId: inactive.classId, progress: inactive.currentProgressPercent }, timestamp: true, collisionFixture: 'TAKEN' }));
+console.log(JSON.stringify({ projectId, first, retry, source: { status: source.status, nextClassCode: source.nextClassCode, history: source.courseHistory.length }, target: { currentCourseRunId: target.currentCourseRunId, session: target.curriculumCurrentSession }, active: { classId: active.classId, progress: active.currentProgressPercent, pastCourses: active.pastCourses.length }, inactive: { classId: inactive.classId, progress: inactive.currentProgressPercent }, concurrent: { fulfilled: 1, rejected: 1 }, timestamp: true, collisionFixture: 'TAKEN' }));
