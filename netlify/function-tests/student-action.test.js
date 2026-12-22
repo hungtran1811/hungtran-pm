@@ -2,9 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const store = vi.hoisted(() => ({ students: {}, reports: {}, classes: {}, writes: [], failUpdate: false, failTransaction: false }));
 
-vi.mock('./_lib/appCheck.js', () => ({ requireAppCheck: vi.fn(async () => ({ ok: true })) }));
-vi.mock('./_lib/functionLog.js', () => ({ logFunctionError: vi.fn() }));
-vi.mock('./_lib/firebaseAdmin.js', () => {
+vi.mock('../functions/_lib/appCheck.js', () => ({ requireAppCheck: vi.fn(async () => ({ ok: true })) }));
+vi.mock('../functions/_lib/functionLog.js', () => ({ logFunctionError: vi.fn() }));
+vi.mock('../functions/_lib/firebaseAdmin.js', () => {
   const ref = (col, id) => ({
     col,
     id,
@@ -35,19 +35,19 @@ vi.mock('./_lib/firebaseAdmin.js', () => {
     }),
   };
 });
-vi.mock('./_lib/classRoster.js', () => ({
+vi.mock('../functions/_lib/classRoster.js', () => ({
   loadVisibleClass: vi.fn(async (_db, raw) => {
     const data = store.classes[String(raw || '').trim()];
     if (!data) return { ok: false, status: 404, error: 'Không tìm thấy lớp.' };
     return { ok: true, id: data.classCode, data, classCode: data.classCode };
   }),
 }));
-vi.mock('./_lib/submissionValidate.js', () => ({
+vi.mock('../functions/_lib/submissionValidate.js', () => ({
   loadActiveStudent: vi.fn(async (_db, id) => (store.students[id] ? { id, ...store.students[id] } : null)),
   studentBelongsToClass: (student, classCode) => student.classId === classCode,
 }));
 
-import { handler } from './student-action.js';
+import { handler } from '../functions/student-action.js';
 import { STUDENT_REQUEST_RECEIVED } from '../../src/lib/studentPortalDto.js';
 
 // Nothing in a proposal or report answer may claim or hint that data was stored.
