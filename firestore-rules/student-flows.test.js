@@ -42,6 +42,10 @@ function publicDb() {
   return testEnv.unauthenticatedContext().firestore();
 }
 
+function adminDb() {
+  return testEnv.authenticatedContext('admin-user', { email: 'admin@example.com' }).firestore();
+}
+
 function feedbackBase() {
   const feedbackId = `${CLASS_CODE}__${STUDENT_ID}__${LESSON_ID}`;
   return {
@@ -165,6 +169,7 @@ async function seedBaseline() {
   await testEnv.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
     await Promise.all([
+      db.doc('admins/admin@example.com').set({ active: true, role: 'admin' }),
       db.doc(`classes/${CLASS_CODE}`).set({
         classCode: CLASS_CODE,
         status: 'active',
@@ -668,10 +673,21 @@ describe('student-facing Firestore rules', () => {
 
   it('keeps raw student documents Admin-only, including direct IDOR reads', async () => {
     const db = publicDb();
+    const teacherDb = testEnv.authenticatedContext('teacher-user', { email: 'teacher@example.com' }).firestore();
     await assertFails(db.collection('students').where('active', '==', true).get());
     await assertFails(db.collection('students').where('classId', '==', CLASS_CODE).where('active', '==', true).get());
     await assertFails(db.doc(`students/${STUDENT_ID}`).get());
     await assertFails(db.doc(`reports/report-old`).get());
+    await assertFails(teacherDb.doc(`students/${STUDENT_ID}`).get());
+    await assertFails(teacherDb.doc(`reports/report-old`).get());
+  });
+
+  it('allows an active Admin to read history and operate idempotency records', async () => {
+    const db = adminDb();
+    await assertSucceeds(db.doc(`students/${STUDENT_ID}`).get());
+    await assertSucceeds(db.doc(`reports/report-old`).get());
+    await assertSucceeds(db.doc('adminOperations/rules-smoke').set({ status: 'completed' }));
+    await assertSucceeds(db.doc('adminOperations/rules-smoke').get());
   });
 
   it('rejects a progress report that does not update the student in the same batch', async () => {

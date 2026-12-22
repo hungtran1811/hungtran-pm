@@ -2,9 +2,11 @@ import {
   collection,
   deleteField,
   doc,
+  getDocs,
   query,
   runTransaction,
   serverTimestamp,
+  Timestamp,
   where,
 } from 'firebase/firestore';
 import { db } from '../config/firebase.js';
@@ -29,7 +31,7 @@ function operationRef(operationId) {
   return doc(db, 'adminOperations', operationId);
 }
 
-function sourceHistoryEntry(source, sourceProgram, sourceCourseRunId) {
+function sourceHistoryEntry(source, sourceProgram, sourceCourseRunId, endedAt) {
   return {
     courseRunId: sourceCourseRunId,
     programId: source.curriculumProgramId,
@@ -38,11 +40,11 @@ function sourceHistoryEntry(source, sourceProgram, sourceCourseRunId) {
     totalSessions: Number(sourceProgram?.totalSessionCount) || Number(source.curriculumCurrentSession) || 0,
     finalMode: source.finalMode === 'exam' ? 'exam' : 'project',
     startedAt: source.currentCourseStartedAt || source.createdAt || null,
-    endedAt: serverTimestamp(),
+    endedAt,
   };
 }
 
-function studentHistoryEntry(student, source, sourceProgram, sourceCourseRunId) {
+function studentHistoryEntry(student, source, sourceProgram, sourceCourseRunId, endedAt) {
   return {
     courseRunId: sourceCourseRunId,
     programId: source.curriculumProgramId,
@@ -55,7 +57,7 @@ function studentHistoryEntry(student, source, sourceProgram, sourceCourseRunId) 
       slides: student.projectSlidesUrl || '',
       other: student.projectOtherUrl || '',
     },
-    endedAt: serverTimestamp(),
+    endedAt,
   };
 }
 
@@ -82,21 +84,53 @@ export async function executeUpLevel({
   const sourceCode = String(sourceClassCode || '').trim();
   const targetCode = String(targetClassCode || '').trim();
   const requestedIds = Array.isArray(selectedStudentIds) ? selectedStudentIds : undefined;
+  const rosterSnapshot = await getDocs(
+    query(collection(db, 'students'), where('classId', '==', sourceCode)),
+  );
+  const classesSnapshot = await getDocs(collection(db, 'classes'));
+  const rosterIds = rosterSnapshot.docs.map((snapshot) => snapshot.id);
+  const existingClasses = classesSnapshot.docs.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() }));
 
   return runTransaction(db, async (transaction) => {
     const sourceRef = doc(db, 'classes', sourceCode);
     const targetRef = doc(db, 'classes', targetCode);
     const programRef = doc(db, 'curriculumPrograms', String(targetProgramId || '').trim());
     const sourceSnap = await transaction.get(sourceRef);
-    const programSnap = await transaction.get(programRef);
-    const rosterSnap = await transaction.get(
-      query(collection(db, 'students'), where('classId', '==', sourceCode)),
-    );
-    const classesSnap = await transaction.get(collection(db, 'classes'));
-
     if (!sourceSnap.exists()) {
-      throw new UpLevelOperationError('Khong tim thay lop nguon.', { code: 'SOURCE_MISSING' });
+      throw new UpLevelOperationError('Không tìm thấy lớp nguồn.', { code: 'SOURCE_MISSING' });
     }
+    const source = toClassModel(sourceSnap);
+    const operationId = source.currentCourseRunId ? `uplevel-${source.currentCourseRunId}` : '';
+    if (operationId) {
+      const completed = await transaction.get(operationRef(operationId));
+      if (completed.exists()) {
+        const data = completed.data() || {};
+        if (!expectedRequestHash || data.requestHash !== expectedRequestHash) {
+          throw new UpLevelOperationError('Operation này đã được dùng cho một yêu cầu khác.', {
+            code: 'OPERATION_REQUEST_MISMATCH',
+          });
+        }
+        return {
+          operationId,
+          requestHash: data.requestHash,
+          sourceCourseRunId: data.sourceCourseRunId || source.currentCourseRunId,
+          targetCourseRunId: data.targetCourseRunId || '',
+          studentCount: Number(data.studentCount) || 0,
+          alreadyCompleted: true,
+        };
+      }
+    }
+    const programSnap = await transaction.get(programRef);
+    const targetSnap = await transaction.get(targetRef);
+    const rosterDocs = [];
+    for (const studentId of rosterIds) {
+      const studentSnap = await transaction.get(doc(db, 'students', studentId));
+      if (studentSnap.exists()) rosterDocs.push(studentSnap);
+    }
+    const classesForPlan = targetSnap.exists()
+      ? [...existingClasses.filter((item) => item.id !== targetSnap.id), { id: targetSnap.id, ...targetSnap.data() }]
+      : existingClasses;
+
     const sourceRaw = sourceSnap.data() || {};
     const sourceProgramSnap = sourceRaw.curriculumProgramId
       ? await transaction.get(doc(db, 'curriculumPrograms', sourceRaw.curriculumProgramId))
@@ -105,10 +139,9 @@ export async function executeUpLevel({
       throw new UpLevelOperationError('Không tìm thấy chương trình đích.', { code: 'TARGET_PROGRAM_MISSING' });
     }
 
-    const source = toClassModel(sourceSnap);
     const sourceProgram = sourceProgramSnap?.exists() ? { id: sourceProgramSnap.id, ...sourceProgramSnap.data() } : null;
     const targetProgram = { id: programSnap.id, ...programSnap.data() };
-    const students = rosterSnap.docs.map(toStudentModel);
+    const students = rosterDocs.map(toStudentModel);
     const plan = planUpLevel({
       sourceClass: source,
       sourceProgram,
@@ -119,29 +152,9 @@ export async function executeUpLevel({
       },
       targetProgram,
       students,
-      existingClasses: classesSnap.docs.map((snapshot) => ({ id: snapshot.id, ...snapshot.data() })),
+      existingClasses: classesForPlan,
       selectedStudentIds: requestedIds,
     });
-
-    if (plan.operation.sourceCourseRunId && plan.operation.operationId) {
-      const completed = await transaction.get(operationRef(plan.operation.operationId));
-      if (completed.exists()) {
-        const data = completed.data() || {};
-        if (data.requestHash !== plan.operation.requestHash) {
-          throw new UpLevelOperationError('Operation này đã được dùng cho một yêu cầu khác.', {
-            code: 'OPERATION_REQUEST_MISMATCH',
-          });
-        }
-        return {
-          operationId: plan.operation.operationId,
-          requestHash: plan.operation.requestHash,
-          sourceCourseRunId: plan.operation.sourceCourseRunId,
-          targetCourseRunId: plan.operation.targetCourseRunId,
-          studentCount: Number(data.studentCount) || plan.selection.selectedCount,
-          alreadyCompleted: true,
-        };
-      }
-    }
 
     if (!plan.ok) throwPlanError(plan);
     if (expectedRequestHash && expectedRequestHash !== plan.operation.requestHash) {
@@ -158,12 +171,13 @@ export async function executeUpLevel({
 
     const sourceCourseRunId = plan.operation.sourceCourseRunId;
     const targetCourseRunId = plan.operation.targetCourseRunId;
+    const operationTime = Timestamp.now();
     const sourceHistory = Array.isArray(source.courseHistory) ? source.courseHistory : [];
     const sourcePatch = {
       status: 'completed',
       nextClassCode: targetCode,
       currentCourseRunId: sourceCourseRunId,
-      courseHistory: [...sourceHistory, sourceHistoryEntry(source, sourceProgram, sourceCourseRunId)],
+      courseHistory: [...sourceHistory, sourceHistoryEntry(source, sourceProgram, sourceCourseRunId, operationTime)],
       completedAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
@@ -183,7 +197,7 @@ export async function executeUpLevel({
       studentCount: plan.selection.selectedCount,
       previousClassCode: source.classCode,
       currentCourseRunId: targetCourseRunId,
-      currentCourseStartedAt: serverTimestamp(),
+      currentCourseStartedAt: operationTime,
       courseHistory: [],
       cohortId: source.cohortId || '',
       createdAt: serverTimestamp(),
@@ -203,7 +217,7 @@ export async function executeUpLevel({
         classCode: targetCode,
         pastCourses: [
           ...(Array.isArray(student.pastCourses) ? student.pastCourses : []),
-          studentHistoryEntry(student, source, sourceProgram, sourceCourseRunId),
+          studentHistoryEntry(student, source, sourceProgram, sourceCourseRunId, operationTime),
         ],
         ...resetValues,
         lastReportedAt: deleteField(),
