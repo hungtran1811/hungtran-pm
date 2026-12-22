@@ -59,11 +59,18 @@ await db.doc('classes/SRC3').set({
 await db.doc('students/concurrent-1').set({ id: 'concurrent-1', fullName: 'Concurrent One', classId: 'SRC3', classCode: 'SRC3', active: true, pastCourses: [] });
 const credential = await webAuth.signInWithEmailAndPassword(webAuth.getAuth(), email, password);
 const idToken = await credential.user.getIdToken();
-const callUpLevel = async (body) => upLevelHandler({
+const callUpLevel = async (body, token = idToken) => upLevelHandler({
   httpMethod: 'POST',
-  headers: { authorization: `Bearer ${idToken}` },
+  headers: { authorization: `Bearer ${token}` },
   body: JSON.stringify(body),
 });
+const unauthenticatedResponse = await upLevelHandler({ httpMethod: 'POST', headers: {}, body: '{}' });
+assert.equal(unauthenticatedResponse.statusCode, 401);
+const nonAdminEmail = 'student-up-level@example.com';
+try { await adminAuth.getUserByEmail(nonAdminEmail); } catch { await adminAuth.createUser({ email: nonAdminEmail, password }); }
+const nonAdminCredential = await webAuth.signInWithEmailAndPassword(webAuth.getAuth(), nonAdminEmail, password);
+const nonAdminResponse = await callUpLevel({}, await nonAdminCredential.user.getIdToken());
+assert.equal(nonAdminResponse.statusCode, 403);
 const collisionResponse = await callUpLevel({
   sourceClassCode: 'SRC2', targetClassCode: 'TAKEN', targetClassName: 'Taken', targetProgramId: 'target', selectedStudentIds: [],
 });
@@ -99,6 +106,7 @@ const inactive = (await db.doc('students/inactive-1').get()).data();
 const operation = (await db.doc(`adminOperations/${first.operationId}`).get()).data();
 assert.equal(source.status, 'completed');
 assert.equal(source.nextClassCode, 'DST1');
+assert.equal(source.studentCount, 1);
 assert.equal(target.curriculumCurrentSession, 0);
 assert.equal(target.currentCourseRunId, first.targetCourseRunId);
 assert.equal(active.classId, 'DST1');
@@ -108,4 +116,4 @@ assert.equal(inactive.classId, 'SRC1');
 assert.equal(inactive.currentProgressPercent, 33);
 assert.equal(typeof source.courseHistory.at(-1).endedAt.toDate, 'function');
 assert.equal(operation.status, 'completed');
-console.log(JSON.stringify({ projectId, first, retry, source: { status: source.status, nextClassCode: source.nextClassCode, history: source.courseHistory.length }, target: { currentCourseRunId: target.currentCourseRunId, session: target.curriculumCurrentSession }, active: { classId: active.classId, progress: active.currentProgressPercent, pastCourses: active.pastCourses.length }, inactive: { classId: inactive.classId, progress: inactive.currentProgressPercent }, concurrent: { fulfilled: 1, rejected: 1 }, timestamp: true, collisionFixture: 'TAKEN' }));
+console.log(JSON.stringify({ projectId, first, retry, source: { status: source.status, nextClassCode: source.nextClassCode, history: source.courseHistory.length }, target: { currentCourseRunId: target.currentCourseRunId, session: target.curriculumCurrentSession }, active: { classId: active.classId, progress: active.currentProgressPercent, pastCourses: active.pastCourses.length }, inactive: { classId: inactive.classId, progress: inactive.currentProgressPercent }, concurrent: { fulfilled: 1, rejected: 1 }, authBoundary: { unauthenticated: unauthenticatedResponse.statusCode, nonAdmin: nonAdminResponse.statusCode }, timestamp: true, collisionFixture: 'TAKEN' }));

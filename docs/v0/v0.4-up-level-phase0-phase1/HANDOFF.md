@@ -309,3 +309,14 @@ Chạy `npm test` khi không có biến `VITE_FIREBASE_*` thì 8 suite UI lỗi 
 - Validation: planner/course history 26/26, full Vitest 419/419, migration tests 40/40, build passed, lint passed with 0 errors and 688 existing warnings, diff check clean.
 - No Firestore, emulator write, migration apply, production data, rules, deploy, or push was performed.
 - Phase 2 remains blocked by the open owner decisions and security rules work listed below. The next safe vertical slice is A1 contract hardening, followed by A2 Admin-only history rules and emulator tests.
+
+## Corrective patch status after Phase 1
+
+The repository now contains an Admin-only write vertical slice on top of the Phase 0/1 planner contract:
+
+- `src/pages/admin/UpLevelModal.jsx` shows the planner preview and lets an Admin select the target program, target class code, and active students.
+- `netlify/functions/up-level.js` authenticates the caller as an active Admin before invoking the write path.
+- `netlify/functions/_lib/upLevelTransaction.js` performs the class, roster, program, collision, idempotency, and request-hash reads inside an Admin SDK transaction. It creates the target class, completes the source class, moves selected active students, preserves source history, and leaves inactive students in place.
+- `scripts/up-level-emulator-test.mjs` covers collision rejection, idempotent retry, request-hash mismatch, Admin auth, and concurrent same-source requests.
+
+The write path is still an emulator-gated corrective slice. It does not perform a production migration, copy Drive files, change production data, or deploy Firebase/Netlify. The Phase 2 planning items above remain open for a future owner-approved migration and rules rollout. The source class student count is recomputed from the transaction roster after selected students move, while the target count equals the selected active roster.

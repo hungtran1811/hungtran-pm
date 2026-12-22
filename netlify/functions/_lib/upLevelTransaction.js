@@ -178,6 +178,7 @@ export async function executeUpLevelTransaction(db, {
     transaction.update(sourceRef, {
       status: 'completed',
       nextClassCode: targetCode,
+      studentCount: Math.max(0, students.length - plan.selection.selectedCount),
       currentCourseRunId: sourceCourseRunId,
       courseHistory: [...sourceHistory, sourceHistoryEntry(source, sourceProgram, sourceCourseRunId, operationTime)],
       completedAt: FieldValue.serverTimestamp(),
