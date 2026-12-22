@@ -47,6 +47,70 @@ const FinalProjectStudentViewLazy = lazy(() =>
   import('./FinalProjectStudentView.jsx').then((m) => ({ default: m.FinalProjectStudentView })),
 );
 
+function studentCurrentLessonsPath(classCode, classDoc, program) {
+  return studentUsesProjectWorkspace(classDoc, program)
+    ? studentLessonsPath(classCode)
+    : studentLearnPath(classCode);
+}
+
+function StudentCourseSwitcher({ classCode, classDoc, program, location }) {
+  const history = Array.isArray(classDoc?.courseHistory) ? classDoc.courseHistory : [];
+  const historyMatch = location.pathname.match(/\/history\/(\d+)$/);
+  const isLessonRoute = Boolean(historyMatch)
+    || location.pathname.endsWith('/learn')
+    || location.pathname.endsWith('/lessons');
+  if (!isLessonRoute || !history.length || !program) return null;
+
+  const activeHistoryIndex = historyMatch ? Number(historyMatch[1]) : null;
+  const currentPath = studentCurrentLessonsPath(classCode, classDoc, program);
+  return (
+    <nav
+      aria-label="Chuyển khóa học"
+      className="mb-4 rounded-2xl border border-line bg-surface p-3 shadow-sm sm:p-4"
+    >
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <div>
+          <p className="text-sm font-semibold text-ink">Chuyển khóa học</p>
+          <p className="mt-0.5 text-xs text-muted">Mở nhanh bài giảng đang học hoặc bài cũ</p>
+        </div>
+        <BookOpen className="h-5 w-5 shrink-0 text-brand-600 dark:text-brand-300" aria-hidden="true" />
+      </div>
+      <div className="flex gap-2 overflow-x-auto pb-1">
+        <Link
+          to={currentPath}
+          aria-current={activeHistoryIndex === null ? 'page' : undefined}
+          className={`min-w-[12rem] rounded-xl border px-3 py-2.5 transition ${
+            activeHistoryIndex === null
+              ? 'border-brand-300 bg-brand-50 text-brand-800 dark:border-brand-500/40 dark:bg-brand-500/10 dark:text-brand-100'
+              : 'border-line text-ink hover:border-brand-300 hover:bg-brand-50/60 dark:hover:bg-brand-500/10'
+          }`}
+        >
+          <span className="block text-xs font-semibold uppercase tracking-wide text-brand-600 dark:text-brand-300">Khóa hiện tại</span>
+          <span className="mt-0.5 block truncate text-sm font-semibold">{program.name || 'Đang học'}</span>
+        </Link>
+        {history.map((item, index) => {
+          const active = activeHistoryIndex === index;
+          return (
+            <Link
+              key={`${item.programId}-${index}`}
+              to={`${studentClassBasePath(classCode)}/history/${index}`}
+              aria-current={active ? 'page' : undefined}
+              className={`min-w-[12rem] rounded-xl border px-3 py-2.5 transition ${
+                active
+                  ? 'border-slate-300 bg-slate-100 text-ink dark:border-slate-600 dark:bg-slate-800'
+                  : 'border-line text-ink hover:border-brand-300 hover:bg-brand-50/60 dark:hover:bg-brand-500/10'
+              }`}
+            >
+              <span className="block text-xs font-semibold uppercase tracking-wide text-muted">Khóa đã học</span>
+              <span className="mt-0.5 block truncate text-sm font-semibold">{item.programName || 'Khóa cũ'}</span>
+            </Link>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}
+
 export function StudentPortalPage() {
   const { classCode: rawCode } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -255,6 +319,12 @@ export function StudentPortalPage() {
         </div>
       }
     >
+      <StudentCourseSwitcher
+        classCode={classCode}
+        classDoc={classDoc}
+        program={program}
+        location={location}
+      />
       <Outlet
         context={{
           classCode,
@@ -636,7 +706,10 @@ export function StudentCourseHistoryRoute() {
             student={student}
             readOnly
             maxSession={entry.sessionsTaught}
-            autoOpenResume={false}
+            autoOpenResume
+            hideLessonList
+            showBack={false}
+            initialLessonIndex={0}
           />
         </Suspense>
       ) : (

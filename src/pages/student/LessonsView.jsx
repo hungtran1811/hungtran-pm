@@ -183,6 +183,7 @@ export function LessonsView({
   onActiveSessionChange,
   readOnly = false,
   maxSession = 0,
+  initialLessonIndex = null,
 }) {
   const [activeIndex, setActiveIndex] = useState(null);
   const [readIds, setReadIds] = useState(() => loadReadIds(classDoc.classCode, student.id));
@@ -266,11 +267,14 @@ export function LessonsView({
   );
 
   useLayoutEffect(() => {
-    if (readOnly || !autoOpenResume || didAutoOpenRef.current) return;
-    if (resumeIndex == null) return;
+    if (!autoOpenResume || didAutoOpenRef.current) return;
+    const requestedIndex = Number.isInteger(initialLessonIndex) ? initialLessonIndex : resumeIndex;
+    if (requestedIndex == null || !lessons[requestedIndex]) return;
     didAutoOpenRef.current = true;
-    openLesson(resumeIndex);
-  }, [autoOpenResume, readOnly, resumeIndex]);
+    openLesson(requestedIndex);
+    // The initial reader open intentionally uses the current lesson list.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoOpenResume, initialLessonIndex, lessons, resumeIndex]);
 
   if (!program) {
     return <EmptyState icon={<BookOpen className="h-7 w-7" />} title="Chưa có chương trình học" />;

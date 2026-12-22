@@ -441,6 +441,21 @@ describe('LessonsView auto-open resume', () => {
     expect(container.querySelector('h2')?.textContent).not.toBe('Bài đã học');
   });
 
+  it('opens the first read-only lesson without showing the old lesson list', async () => {
+    await renderLessonsView({
+      readOnly: true,
+      autoOpenResume: true,
+      hideLessonList: true,
+      showBack: false,
+      maxSession: 2,
+      initialLessonIndex: 0,
+    });
+
+    expect(container.querySelector('h1')?.textContent).toContain('HTML cơ bản');
+    expect(container.querySelector('h2')?.textContent).not.toBe('Bài giảng đã học');
+    expect(container.querySelector('aside[aria-label="Điều hướng buổi học"]')).not.toBeNull();
+  });
+
   it('exits to the parent workspace instead of the lesson grid', async () => {
     const onExitReader = vi.fn();
     await renderLessonsView({
