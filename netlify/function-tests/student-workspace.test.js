@@ -3,8 +3,8 @@ import { WORKSPACE_KEYS } from '../../src/lib/studentPortalDto.js';
 
 const store = vi.hoisted(() => ({ students: {}, classes: {} }));
 
-vi.mock('./_lib/appCheck.js', () => ({ requireAppCheck: vi.fn(async () => ({ ok: true })) }));
-vi.mock('./_lib/firebaseAdmin.js', () => ({
+vi.mock('../functions/_lib/appCheck.js', () => ({ requireAppCheck: vi.fn(async () => ({ ok: true })) }));
+vi.mock('../functions/_lib/firebaseAdmin.js', () => ({
   getAdminDb: () => ({
     collection: (name) => ({
       doc: (id) => ({
@@ -16,7 +16,7 @@ vi.mock('./_lib/firebaseAdmin.js', () => ({
     }),
   }),
 }));
-vi.mock('./_lib/classRoster.js', () => ({
+vi.mock('../functions/_lib/classRoster.js', () => ({
   loadVisibleClass: vi.fn(async (_db, raw) => {
     const data = store.classes[String(raw || '').trim().toUpperCase()];
     if (!data) return { ok: false, status: 404, error: 'Không tìm thấy lớp.' };
@@ -25,7 +25,7 @@ vi.mock('./_lib/classRoster.js', () => ({
   }),
 }));
 
-import { handler } from './student-workspace.js';
+import { handler } from '../functions/student-workspace.js';
 
 const SECRETS = [
   'DuAnBiMat',

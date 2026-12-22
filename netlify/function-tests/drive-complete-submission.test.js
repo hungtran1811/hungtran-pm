@@ -2,16 +2,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const store = vi.hoisted(() => ({ sessions: {}, submissions: [] }));
 
-vi.mock('./_lib/appCheck.js', () => ({ requireAppCheck: vi.fn(async () => ({ ok: true })) }));
-vi.mock('./_lib/driveFolders.js', () => ({
+vi.mock('../functions/_lib/appCheck.js', () => ({ requireAppCheck: vi.fn(async () => ({ ok: true })) }));
+vi.mock('../functions/_lib/driveFolders.js', () => ({
   copyDriveFile: vi.fn(),
   deleteDriveFile: vi.fn(),
   findOrCreateClassFolder: vi.fn(),
   findOrCreateSchoolPackStudentFolder: vi.fn(),
   getDriveFile: vi.fn(),
 }));
-vi.mock('./_lib/schoolPack.js', () => ({ copyLatestIntoSchoolPack: vi.fn() }));
-vi.mock('./_lib/firebaseAdmin.js', () => ({
+vi.mock('../functions/_lib/schoolPack.js', () => ({ copyLatestIntoSchoolPack: vi.fn() }));
+vi.mock('../functions/_lib/firebaseAdmin.js', () => ({
   getAdminDb: () => ({
     collection: (name) => ({
       doc: (id) => ({
@@ -35,7 +35,7 @@ vi.mock('./_lib/firebaseAdmin.js', () => ({
   }),
 }));
 
-import { handler, replayPayload } from './drive-complete-submission.js';
+import { handler, replayPayload } from '../functions/drive-complete-submission.js';
 
 function call(body) {
   return handler({
