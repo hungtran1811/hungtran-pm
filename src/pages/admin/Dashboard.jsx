@@ -9,7 +9,7 @@ import {
   FileWarning,
   ExternalLink,
 } from 'lucide-react';
-import { AppShell } from '../../ui/components/AppShell.jsx';
+import { useAdminPageChrome } from '../../ui/components/adminShellChrome.jsx';
 import { SkeletonCardGrid, SkeletonRows } from '../../ui/components/Skeleton.jsx';
 import { Button } from '../../ui/components/Button.jsx';
 import { Badge } from '../../ui/components/Badge.jsx';
@@ -23,6 +23,7 @@ import {
   DASHBOARD_OPS_CACHE_TTL_MS,
   invalidateAdminSnapshots,
   loadDashboardOpsSnapshot,
+  peekDashboardOpsSnapshot,
 } from '../../lib/adminPanelData.js';
 import {
   buildClassOpsRows,
@@ -199,14 +200,15 @@ function SessionQuickSet({ classes, onUpdated }) {
 
 export function DashboardPage() {
   const toast = useToast();
-  const [classes, setClasses] = useState([]);
-  const [students, setStudents] = useState([]);
-  const [submissionsByClass, setSubmissionsByClass] = useState({});
-  const [loading, setLoading] = useState(true);
+  const warmSnapshot = peekDashboardOpsSnapshot();
+  const [classes, setClasses] = useState(() => warmSnapshot?.classes || []);
+  const [students, setStudents] = useState(() => warmSnapshot?.students || []);
+  const [submissionsByClass, setSubmissionsByClass] = useState(() => warmSnapshot?.submissionsByClass || {});
+  const [loading, setLoading] = useState(() => !warmSnapshot);
   const [refreshing, setRefreshing] = useState(false);
-  const [loadedAt, setLoadedAt] = useState(null);
-  const [fromCache, setFromCache] = useState(false);
-  const [failedClassCodes, setFailedClassCodes] = useState([]);
+  const [loadedAt, setLoadedAt] = useState(() => (warmSnapshot ? new Date() : null));
+  const [fromCache, setFromCache] = useState(() => Boolean(warmSnapshot));
+  const [failedClassCodes, setFailedClassCodes] = useState(() => warmSnapshot?.failedClassCodes || []);
   const [loadError, setLoadError] = useState('');
 
   const loadGeneration = useRef(0);
@@ -262,11 +264,26 @@ export function DashboardPage() {
 
   const opsKpis = useMemo(() => computeOpsKpis(opsRows), [opsRows]);
 
-  const handleRefresh = () => {
+  const handleRefresh = useCallback(() => {
     setRefreshing(true);
     invalidateAdminSnapshots();
     loadDashboard(true);
-  };
+  }, [loadDashboard]);
+
+  const dashboardActions = useMemo(() => (
+    <div className="flex items-center gap-2">
+      {loadedAt && !loading ? (
+        <p className="hidden text-xs text-muted sm:block">
+          {formatLoadedAt(loadedAt)}
+        </p>
+      ) : null}
+      <Button variant="secondary" size="sm" onClick={handleRefresh} loading={refreshing}>
+        <RefreshCw className="h-4 w-4" />
+        Làm mới
+      </Button>
+    </div>
+  ), [handleRefresh, loadedAt, loading, refreshing]);
+  useAdminPageChrome('Tổng quan', dashboardActions);
 
   const kpiGridClass = FEATURE_DRIVE_SUBMISSION_ENABLED
     ? 'grid grid-cols-2 gap-2 lg:grid-cols-4'
@@ -284,22 +301,7 @@ export function DashboardPage() {
   };
 
   return (
-    <AppShell
-      title="Tổng quan"
-      actions={(
-        <div className="flex items-center gap-2">
-          {loadedAt && !loading ? (
-            <p className="hidden text-xs text-muted sm:block">
-              {formatLoadedAt(loadedAt)}
-            </p>
-          ) : null}
-          <Button variant="secondary" size="sm" onClick={handleRefresh} loading={refreshing}>
-            <RefreshCw className="h-4 w-4" />
-            Làm mới
-          </Button>
-        </div>
-      )}
-    >
+    <>
       {loading ? (
         <div className="space-y-5">
           <SkeletonCardGrid count={4} />
@@ -389,6 +391,6 @@ export function DashboardPage() {
           </div>
         </div>
       )}
-    </AppShell>
+    </>
   );
 }

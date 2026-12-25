@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Plus, School } from 'lucide-react';
-import { AppShell } from '../../ui/components/AppShell.jsx';
+import { useAdminPageChrome } from '../../ui/components/adminShellChrome.jsx';
 import { Button } from '../../ui/components/Button.jsx';
 import { Badge } from '../../ui/components/Badge.jsx';
 import { Modal } from '../../ui/components/Modal.jsx';
@@ -143,10 +143,10 @@ export function ClassesPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadAttempt]);
 
-  const openCreate = () => {
+  const openCreate = useCallback(() => {
     setEditing(null);
     setShowForm(true);
-  };
+  }, []);
 
   const openEdit = (cls) => {
     setEditing(cls);
@@ -207,16 +207,16 @@ export function ClassesPage() {
     return list;
   }, [tabClasses, subjectFilter, programsById, searchQuery]);
 
+  const classActions = useMemo(() => (
+    <Button size="sm" onClick={openCreate}>
+      <Plus className="h-4 w-4" />
+      Thêm lớp
+    </Button>
+  ), [openCreate]);
+  useAdminPageChrome('Lớp học', classActions);
+
   return (
-    <AppShell
-      title="Lớp học"
-      actions={
-        <Button size="sm" onClick={openCreate}>
-          <Plus className="h-4 w-4" />
-          Thêm lớp
-        </Button>
-      }
-    >
+    <>
       <div className="mb-5 space-y-3">
         <div className="inline-flex rounded-xl bg-soft p-1">
           <TabButton active={tab === 'active'} onClick={() => setTab('active')}>
@@ -301,7 +301,7 @@ export function ClassesPage() {
         onConfirm={handleDelete}
         onCancel={() => setDeleteTarget(null)}
       />
-    </AppShell>
+    </>
   );
 }
 

@@ -6,8 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const panelProps = vi.hoisted(() => ({ current: null }));
 
-vi.mock('../../ui/components/AppShell.jsx', () => ({
-  AppShell: ({ children }) => children,
+vi.mock('../../ui/components/adminShellChrome.jsx', () => ({
+  useAdminPageChrome: () => {},
 }));
 
 vi.mock('./Reports.jsx', () => ({

@@ -148,6 +148,12 @@ function clickButton(label) {
 }
 
 describe('StudentPortal roster', () => {
+  it('starts class context and roster together', async () => {
+    await renderPortal();
+    expect(gate.fetchClassContext).toHaveBeenCalledWith('WEB1');
+    expect(gate.fetchClassRoster).toHaveBeenCalledWith('WEB1');
+  });
+
   it('does not call an empty class empty while the roster is loading', async () => {
     await renderPortal();
     expect(container.textContent).toContain('Đang tải lớp học');

@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
   Gamepad2,
@@ -19,6 +19,7 @@ import {
   FEATURE_DRIVE_SUBMISSION_ENABLED,
   FEATURE_PROGRESS_REPORTS_ENABLED,
 } from '../../config/features.js';
+import { AdminShellChromeContext } from './adminShellChrome.jsx';
 
 const NAV_ITEMS = [
   { to: '/admin', label: 'Tổng quan', icon: LayoutDashboard, end: true },
@@ -89,13 +90,23 @@ function ShellNav({ onNavigate, variant = 'bar' }) {
   );
 }
 
-export function AppShell({ title, actions, children }) {
+export function AppShell({ title: titleProp, actions: actionsProp, children }) {
   const { admin, logout } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [accountOpen, setAccountOpen] = useState(false);
+  const [chromeTitle, setChromeTitle] = useState('');
+  const [chromeActions, setChromeActions] = useState(null);
   const accountRef = useRef(null);
   const showClassLinks = pathname.startsWith('/admin/classes') || pathname.startsWith('/admin/lessons');
+  const chromeApi = useMemo(() => ({
+    setChrome(nextTitle, nextActions) {
+      setChromeTitle(nextTitle || '');
+      setChromeActions(() => nextActions ?? null);
+    },
+  }), []);
+  const title = titleProp ?? chromeTitle;
+  const actions = actionsProp !== undefined ? actionsProp : chromeActions;
 
   useEffect(() => {
     if (!accountOpen) return undefined;
@@ -119,6 +130,7 @@ export function AppShell({ title, actions, children }) {
   };
 
   return (
+    <AdminShellChromeContext.Provider value={chromeApi}>
     <div className="admin-app min-h-screen bg-canvas text-ink">
       <header className="sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur-md">
         <div className="mx-auto flex min-h-[4.5rem] max-w-[1480px] items-center gap-3 px-4 min-[701px]:gap-5 min-[701px]:px-7">
@@ -202,10 +214,11 @@ export function AppShell({ title, actions, children }) {
             </NavLink>
           </div>
         ) : null}
-        {children}
+        {children ?? <Outlet />}
       </main>
 
       <ShellNav variant="bottom" />
     </div>
+    </AdminShellChromeContext.Provider>
   );
 }

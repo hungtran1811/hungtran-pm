@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   FileText,
@@ -6,7 +6,7 @@ import {
   Settings2,
   Trash2,
 } from 'lucide-react';
-import { AppShell } from '../../ui/components/AppShell.jsx';
+import { useAdminPageChrome } from '../../ui/components/adminShellChrome.jsx';
 import { Button } from '../../ui/components/Button.jsx';
 import { Badge } from '../../ui/components/Badge.jsx';
 import { ConfirmDialog } from '../../ui/components/ConfirmDialog.jsx';
@@ -130,7 +130,7 @@ export function LessonsPage() {
     setOpeningLessonId(lesson.id);
     try {
       const full = isSlimLesson(lesson)
-        ? await getProgramLesson(programId, lesson.id)
+        ? await getProgramLesson(programId, lesson.id, { programDocId: programId })
         : lesson;
       if (generation !== openEditorGeneration.current || loadedProgramIdRef.current !== programId) return;
       if (!full) {
@@ -202,7 +202,7 @@ export function LessonsPage() {
     setDeleteTarget(null);
   };
 
-  const handleSave = async () => {
+  const handleSave = useCallback(async () => {
     const programId = loadedProgramIdRef.current;
     if (!canSaveLessons({ loadedProgramId: programId, selectedProgramId, loading })) {
       toast.error('Đợi danh sách bài của chương trình này tải xong rồi hãy lưu.');
@@ -224,7 +224,7 @@ export function LessonsPage() {
       savingRef.current = false;
       setSaving(false);
     }
-  };
+  }, [lessons, loading, selectedProgramId, toast]);
 
   const requestProgramChange = (nextId) => {
     const action = programSwitchAction({
@@ -257,7 +257,7 @@ export function LessonsPage() {
     if (nextId) setSelectedProgramId(nextId);
   };
 
-  const openCreateProgram = () => {
+  const openCreateProgram = useCallback(() => {
     setProgramForm({
       id: '',
       name: '',
@@ -270,7 +270,7 @@ export function LessonsPage() {
       active: true,
       _isNew: true,
     });
-  };
+  }, []);
 
   const openEditProgram = () => {
     if (!program) return;
@@ -337,23 +337,23 @@ export function LessonsPage() {
     }
   };
 
+  const lessonActions = useMemo(() => (
+    <div className="flex items-center gap-2">
+      {dirty && (
+        <Button size="sm" onClick={handleSave} loading={saving}>
+          Lưu thay đổi
+        </Button>
+      )}
+      <Button size="sm" variant="secondary" onClick={openCreateProgram}>
+        <Plus className="h-4 w-4" />
+        Chương trình mới
+      </Button>
+    </div>
+  ), [dirty, handleSave, openCreateProgram, saving]);
+  useAdminPageChrome('Bài giảng', lessonActions);
+
   return (
-    <AppShell
-      title="Bài giảng"
-      actions={
-        <div className="flex items-center gap-2">
-          {dirty && (
-            <Button size="sm" onClick={handleSave} loading={saving}>
-              Lưu thay đổi
-            </Button>
-          )}
-          <Button size="sm" variant="secondary" onClick={openCreateProgram}>
-            <Plus className="h-4 w-4" />
-            Chương trình mới
-          </Button>
-        </div>
-      }
-    >
+    <>
       {loadingPrograms ? (
         <SkeletonRows count={3} />
       ) : programs.length === 0 ? (
@@ -518,6 +518,6 @@ export function LessonsPage() {
           onSave={handleSaveProgram}
         />
       )}
-    </AppShell>
+    </>
   );
 }

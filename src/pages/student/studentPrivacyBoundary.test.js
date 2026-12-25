@@ -10,6 +10,7 @@ const ROOTS = ['src/pages/student', 'src/features/student-portal'];
 const ALLOWED_SERVICE_IMPORTS = new Set([
   'curriculum.service.js:getCurriculumProgram',
   'curriculum.service.js:getProgramLesson',
+  'curriculum.service.js:peekProgramLesson',
   'curriculum.service.js:subscribeCurriculumProgram',
   'studentGate.service.js:fetchClassContext',
   'studentGate.service.js:fetchClassRoster',

@@ -3,6 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('./adminDataCache.js', () => ({
   fetchAdminBaseData: vi.fn(),
   invalidateAdminDataCache: vi.fn(),
+  peekAdminBaseData: vi.fn(),
+}));
+
+vi.mock('../services/curriculum.service.js', () => ({
+  invalidateCurriculumProgramsCache: vi.fn(),
 }));
 
 vi.mock('../services/submissions.service.js', () => ({
@@ -17,14 +22,16 @@ vi.mock('../services/classes.service.js', () => ({
   listClasses: vi.fn(),
 }));
 
-const { fetchAdminBaseData } = await import('./adminDataCache.js');
+const { fetchAdminBaseData, peekAdminBaseData } = await import('./adminDataCache.js');
 const { listLatestSubmissionsByClassLesson } = await import('../services/submissions.service.js');
 const { loadLatestReportsForStudents } = await import('../services/reports.service.js');
 const adminPanelData = await import('./adminPanelData.js');
 const {
   invalidateAdminSnapshots,
   loadDashboardOpsSnapshot,
+  loadAdminClasses,
   loadReportsPanelSnapshot,
+  peekDashboardOpsSnapshot,
 } = adminPanelData;
 
 const oldClass = { classCode: 'OLD', status: 'active', curriculumCurrentSession: 1 };
@@ -33,6 +40,7 @@ const newClass = { classCode: 'NEW', status: 'active', curriculumCurrentSession:
 beforeEach(() => {
   invalidateAdminSnapshots();
   fetchAdminBaseData.mockReset();
+  peekAdminBaseData.mockReset();
   listLatestSubmissionsByClassLesson.mockReset();
   loadLatestReportsForStudents.mockClear();
   listLatestSubmissionsByClassLesson.mockResolvedValue([]);
@@ -119,6 +127,26 @@ describe('admin snapshot races', () => {
     expect(adminPanelData).not.toHaveProperty('loadFeedbackByClassCodes');
     expect(adminPanelData).not.toHaveProperty('loadFeedbackPanelSnapshot');
     expect(adminPanelData).not.toHaveProperty('FEEDBACK_CACHE_TTL_MS');
+  });
+
+  it('loads admin classes from the shared base cache', async () => {
+    fetchAdminBaseData.mockResolvedValue({ classes: [newClass], students: [], discarded: false });
+    await expect(loadAdminClasses()).resolves.toEqual([newClass]);
+    expect(fetchAdminBaseData).toHaveBeenCalledTimes(1);
+  });
+
+  it('peeks a warm dashboard snapshot without refetching', async () => {
+    fetchAdminBaseData.mockResolvedValue({ classes: [newClass], students: [{ id: 's1' }], discarded: false });
+    await loadDashboardOpsSnapshot({ force: true });
+    peekAdminBaseData.mockReturnValue({
+      classes: [newClass],
+      students: [{ id: 's1' }],
+      fetchedAt: Date.now(),
+    });
+    expect(peekDashboardOpsSnapshot()).toMatchObject({
+      classes: [newClass],
+      fromCache: true,
+    });
   });
 });
 

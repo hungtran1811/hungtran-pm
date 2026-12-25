@@ -6,7 +6,7 @@ import { StudentGameJoinNotice } from './StudentGameJoinNotice.jsx';
 import { Badge } from '../../ui/components/Badge.jsx';
 import { Button } from '../../ui/components/Button.jsx';
 import { EmptyState } from '../../ui/components/EmptyState.jsx';
-import { FullPageLoader } from '../../ui/components/Spinner.jsx';
+import { FullPageLoader, Spinner } from '../../ui/components/Spinner.jsx';
 import { useToast } from '../../ui/components/Toast.jsx';
 import { StudentPicker } from '../../features/student-portal/components/StudentPicker.jsx';
 import { studentStorageKey, useStudentClassRoster } from '../../features/student-portal/hooks/useStudentClassRoster.js';
@@ -156,6 +156,12 @@ export function StudentPortalPage() {
 
   const usesProjectWorkspace = studentUsesProjectWorkspace(classDoc, program);
   const onProjectHome = location.pathname.endsWith('/project');
+
+  useEffect(() => {
+    if (!program) return undefined;
+    import('./LessonsView.jsx');
+    return undefined;
+  }, [program]);
 
   const bottomNavItems = useMemo(() => {
     const home = studentClassBasePath(classCode);
@@ -617,7 +623,7 @@ export function StudentLearnRoute() {
     return <Navigate to={`${studentProjectPath(classCode)}${location.search}`} replace />;
   }
   return (
-    <Suspense fallback={<FullPageLoader label="Đang tải bài học..." />}>
+    <Suspense fallback={<LessonRouteFallback label="Đang tải bài học..." />}>
       <LessonsViewLazy
         classDoc={classDoc}
         program={program}
@@ -628,6 +634,15 @@ export function StudentLearnRoute() {
         onActiveSessionChange={setActiveLessonSession}
       />
     </Suspense>
+  );
+}
+
+function LessonRouteFallback({ label }) {
+  return (
+    <div className="flex min-h-[40vh] flex-col items-center justify-center gap-3" role="status" aria-live="polite">
+      <Spinner />
+      <p className="text-sm text-slate-500">{label}</p>
+    </div>
   );
 }
 
@@ -722,7 +737,7 @@ export function StudentCourseHistoryRoute() {
     let cancelled = false;
     setHistoryProgram(null);
     setHistoryError('');
-    getCurriculumProgram(entry.programId)
+    getCurriculumProgram(entry.programId, { full: false })
       .then((data) => {
         if (!cancelled) setHistoryProgram(data);
       })
@@ -746,7 +761,7 @@ export function StudentCourseHistoryRoute() {
       {historyError ? (
         <EmptyState icon={<BookOpen className="h-7 w-7" />} title={historyError} />
       ) : historyProgram ? (
-        <Suspense fallback={<FullPageLoader label="Đang tải bài cũ..." />}>
+        <Suspense fallback={<LessonRouteFallback label="Đang tải bài cũ..." />}>
           <LessonsViewLazy
             classDoc={classDoc}
             program={historyProgram}
@@ -760,7 +775,7 @@ export function StudentCourseHistoryRoute() {
           />
         </Suspense>
       ) : (
-        <FullPageLoader label="Đang tải bài cũ..." />
+        <LessonRouteFallback label="Đang tải bài cũ..." />
       )}
     </div>
   );
@@ -784,7 +799,7 @@ export function StudentLessonsReviewRoute() {
     );
   }
   return (
-    <Suspense fallback={<FullPageLoader label="Đang tải bài học..." />}>
+    <Suspense fallback={<LessonRouteFallback label="Đang tải bài học..." />}>
       <LessonsViewLazy
         classDoc={classDoc}
         program={program}

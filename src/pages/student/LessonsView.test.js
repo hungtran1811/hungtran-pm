@@ -11,6 +11,7 @@ vi.mock('../../services/students.service.js', () => ({
 
 vi.mock('../../services/curriculum.service.js', () => ({
   getProgramLesson: vi.fn(async () => null),
+  peekProgramLesson: vi.fn(() => null),
 }));
 
 let container;
@@ -253,6 +254,50 @@ describe('LessonsView reading workspace', () => {
 
     expect(container.querySelector('[aria-label="Tài nguyên buổi 1"]')).not.toBeNull();
     expect(container.querySelector('a[href*="id=slim"]')?.textContent).toContain('Starter Python');
+  });
+
+  it('does not refetch a slim lesson after returning to it', async () => {
+    getProgramLesson.mockImplementation(async (_programId, lessonId) => ({
+      id: lessonId,
+      sessionNumber: lessonId === 'lesson-1' ? 1 : 2,
+      title: lessonId === 'lesson-1' ? 'HTML cơ bản' : 'CSS cơ bản',
+      content: `<section class="lesson-section"><h2>${lessonId}</h2></section>`,
+      contentFormat: 'html',
+      presentationPreset: 'hungtran-v1',
+    }));
+
+    await renderLessonsView({
+      classDoc: { classCode: 'WEB-TEST', curriculumCurrentSession: 1 },
+      program: {
+        id: 'web-basic',
+        lessons: [
+          { id: 'lesson-1', sessionNumber: 1, title: 'HTML cơ bản', _slim: true },
+          { id: 'lesson-2', sessionNumber: 2, title: 'CSS cơ bản', _slim: true },
+        ],
+      },
+      autoOpenResume: true,
+      hideLessonList: true,
+      showBack: false,
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const lessonOneCalls = () => getProgramLesson.mock.calls.filter((call) => call[1] === 'lesson-1').length;
+    const callsAfterOpen = lessonOneCalls();
+    expect(callsAfterOpen).toBeGreaterThan(0);
+
+    await act(async () => container.querySelector('button[aria-label="Buổi sau"]').click());
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await act(async () => container.querySelector('button[aria-label="Buổi trước"]').click());
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(lessonOneCalls()).toBe(callsAfterOpen);
+    expect(container.querySelector('h1')?.textContent).toContain('HTML cơ bản');
   });
 
   it('loads lecture first and exercise only after opening that tab', async () => {

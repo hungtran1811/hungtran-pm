@@ -1,6 +1,6 @@
 import { useState } from 'react';
+import { useAdminPageChrome } from '../../ui/components/adminShellChrome.jsx';
 import { Database, Download, HardDrive, Music, Play, Trash2, Volume2 } from 'lucide-react';
-import { AppShell } from '../../ui/components/AppShell.jsx';
 import { Button } from '../../ui/components/Button.jsx';
 import { Field } from '../../ui/components/Field.jsx';
 import { useToast } from '../../ui/components/Toast.jsx';
@@ -239,13 +239,12 @@ function DataSettings() {
 }
 
 export function SettingsPage() {
+  useAdminPageChrome('Cài đặt');
   return (
-    <AppShell title="Cài đặt">
-      <div className="space-y-6">
-        <SoundSettings />
-        <SoundLibrary />
-        <DataSettings />
-      </div>
-    </AppShell>
+    <div className="space-y-6">
+      <SoundSettings />
+      <SoundLibrary />
+      <DataSettings />
+    </div>
   );
 }

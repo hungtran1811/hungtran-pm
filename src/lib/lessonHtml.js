@@ -1253,7 +1253,7 @@ export function sanitizeLessonDocument(source = '', windowLike = defaultWindow()
   });
 }
 
-const DOCUMENT_SANITIZE_CACHE_MAX = 16;
+const DOCUMENT_SANITIZE_CACHE_MAX = 64;
 const documentSanitizeCache = new Map();
 
 export function sanitizeLessonDocumentCached(source = '', windowLike = defaultWindow()) {

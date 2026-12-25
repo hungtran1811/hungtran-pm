@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AppShell } from '../../ui/components/AppShell.jsx';
+import { useAdminPageChrome } from '../../ui/components/adminShellChrome.jsx';
 import { ALL_CLASSES_VALUE } from '../../lib/classFilterScope.js';
 import { FEATURE_DRIVE_SUBMISSION_ENABLED } from '../../config/features.js';
 import { hasStaleReportsTab, REPORTS_TAB, toProgressReportsParams } from '../../lib/reportsUrl.js';
@@ -87,18 +87,18 @@ export function ReportsHubPage() {
     [selectedClass, showArchived, syncFiltersToUrl],
   );
 
+  useAdminPageChrome(FEATURE_DRIVE_SUBMISSION_ENABLED ? 'Báo cáo & nộp bài' : 'Báo cáo học sinh');
+
   return (
-    <AppShell title={FEATURE_DRIVE_SUBMISSION_ENABLED ? 'Báo cáo & nộp bài' : 'Báo cáo học sinh'}>
-      <div className="space-y-6">
-        <ReportsPanel
-          selectedClass={selectedClass}
-          onSelectedClassChange={handleClassChange}
-          showArchived={showArchived}
-          onShowArchivedChange={handleArchivedChange}
-          completionFilter={completionFilter}
-          onCompletionFilterChange={handleCompletionFilterChange}
-        />
-      </div>
-    </AppShell>
+    <div className="space-y-6">
+      <ReportsPanel
+        selectedClass={selectedClass}
+        onSelectedClassChange={handleClassChange}
+        showArchived={showArchived}
+        onShowArchivedChange={handleArchivedChange}
+        completionFilter={completionFilter}
+        onCompletionFilterChange={handleCompletionFilterChange}
+      />
+    </div>
   );
 }

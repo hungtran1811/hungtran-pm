@@ -1,8 +1,8 @@
 import { FEATURE_DRIVE_SUBMISSION_ENABLED } from '../config/features.js';
 import { loadLatestReportsForStudents } from '../services/reports.service.js';
 import { listLatestSubmissionsByClassLesson } from '../services/submissions.service.js';
-import { listClasses } from '../services/classes.service.js';
-import { fetchAdminBaseData, invalidateAdminDataCache } from './adminDataCache.js';
+import { invalidateCurriculumProgramsCache } from '../services/curriculum.service.js';
+import { fetchAdminBaseData, invalidateAdminDataCache, peekAdminBaseData } from './adminDataCache.js';
 import { collectSettledSubmissions } from './dashboardStats.js';
 
 let dashboardOpsCache = null;
@@ -14,11 +14,32 @@ export const DASHBOARD_OPS_CACHE_TTL_MS = 90_000;
 export function invalidateAdminSnapshots() {
   snapshotEpoch += 1;
   invalidateAdminDataCache();
+  invalidateCurriculumProgramsCache();
   dashboardOpsCache = null;
 }
 
 export async function loadAdminClasses() {
-  return listClasses();
+  const base = await fetchAdminBaseData();
+  return base.classes || [];
+}
+
+export function peekDashboardOpsSnapshot() {
+  const base = peekAdminBaseData();
+  if (!base || !dashboardOpsCache) return null;
+  const cacheKey = dashboardOpsCacheKey(base.classes);
+  if (
+    dashboardOpsCache.key !== cacheKey
+    || Date.now() - dashboardOpsCache.fetchedAt >= DASHBOARD_OPS_CACHE_TTL_MS
+  ) {
+    return null;
+  }
+  return {
+    classes: base.classes,
+    students: base.students,
+    submissionsByClass: dashboardOpsCache.submissionsByClass,
+    failedClassCodes: dashboardOpsCache.failedClassCodes,
+    fromCache: true,
+  };
 }
 
 export async function loadReportsPanelSnapshot(

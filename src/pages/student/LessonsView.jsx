@@ -27,7 +27,7 @@ import { ImageLightbox, useImageLightbox } from '../../ui/components/ImageLightb
 import { Spinner } from '../../ui/components/Spinner.jsx';
 import { unlockedLessonSessionCap } from '../../lib/sessionScope.js';
 import { lockedSessionNumbers } from '../../lib/submissionLessons.js';
-import { getProgramLesson } from '../../services/curriculum.service.js';
+import { getProgramLesson, peekProgramLesson } from '../../services/curriculum.service.js';
 import { recordLessonOpened } from '../../services/students.service.js';
 import { FEATURE_LESSON_RESOURCES_ENABLED } from '../../config/features.js';
 import { LessonResourcesCard } from '../../ui/components/LessonResourcesCard.jsx';
@@ -645,6 +645,7 @@ function LessonDetail({
   const hasResources = Boolean(displayLesson.resources?.length);
   const hydratePart = contentTab === 'exercise' ? 'exercise' : 'lecture';
   const hydratedPartsRef = useRef({ id: '', lecture: false, exercise: false });
+  const hydratedLessonsRef = useRef(new Map());
   const allImages = lessonImages(displayLesson);
   const galleryItems = lessonGalleryImages(displayLesson);
   const heroUrl = displayLesson.bannerImageUrl || displayLesson.coverImageUrl;
@@ -712,13 +713,28 @@ function LessonDetail({
   }, [focusMode]);
 
   useEffect(() => {
-    setFullLesson(lesson);
+    const remembered = hydratedLessonsRef.current.get(`${programId}|${lesson?.id}|${contentRevision}`);
+    const cachedLecture = peekProgramLesson?.(programId, lesson?.id, {
+      parts: ['lecture'],
+      revision: contentRevision,
+      programDocId: programId,
+    });
+    const cachedExercise = peekProgramLesson?.(programId, lesson?.id, {
+      parts: ['exercise'],
+      revision: contentRevision,
+      programDocId: programId,
+    });
+    const cached = remembered
+      || (cachedLecture || cachedExercise
+        ? mergeHydratedLesson(cachedLecture || lesson, cachedExercise || cachedLecture || lesson)
+        : lesson);
+    setFullLesson(cached);
     hydratedPartsRef.current = {
       id: lesson?.id || '',
-      lecture: lessonHasHydratedPart(lesson, 'lecture'),
-      exercise: lessonHasHydratedPart(lesson, 'exercise'),
+      lecture: lessonHasHydratedPart(cached, 'lecture'),
+      exercise: lessonHasHydratedPart(cached, 'exercise'),
     };
-  }, [lesson?.id]);
+  }, [lesson?.id, programId, contentRevision]);
 
   useEffect(() => {
     if (!programId || !lesson?.id) return undefined;
@@ -730,10 +746,30 @@ function LessonDetail({
     if (!revisionChanged && contentRetryTick === 0 && alreadyHasPart) return undefined;
 
     let cancelled = false;
-    setLoadingContent(true);
+    const cached = !revisionChanged && contentRetryTick === 0
+      ? peekProgramLesson?.(programId, lesson.id, {
+        parts: [part],
+        revision: contentRevision,
+        programDocId: programId,
+      })
+      : null;
+    if (cached) {
+      hydratedPartsRef.current = {
+        id: lesson.id,
+        lecture: part === 'lecture' ? lessonHasHydratedPart(cached, 'lecture') : hydratedPartsRef.current.lecture,
+        exercise: part === 'exercise' ? lessonHasHydratedPart(cached, 'exercise') : hydratedPartsRef.current.exercise,
+      };
+      setFullLesson((prev) => mergeHydratedLesson(prev, cached));
+      setLoadingContent(false);
+      return undefined;
+    }
+
+    setLoadingContent(!lessonHasHydratedPart(fullLesson, part) && !lessonHasHydratedPart(lesson, part));
     getProgramLesson(programId, lesson.id, {
       parts: [part],
       force: contentRetryTick > 0 || revisionChanged,
+      programDocId: programId,
+      revision: contentRevision,
     })
       .then((loaded) => {
         if (!cancelled && loaded) {
@@ -749,7 +785,11 @@ function LessonDetail({
                 ? lessonHasHydratedPart(loaded, 'exercise') || (sameLesson && hydratedPartsRef.current.exercise)
                 : sameLesson && hydratedPartsRef.current.exercise,
           };
-          setFullLesson((prev) => mergeHydratedLesson(prev, loaded));
+          setFullLesson((prev) => {
+            const merged = mergeHydratedLesson(prev, loaded);
+            hydratedLessonsRef.current.set(`${programId}|${lesson.id}|${contentRevision}`, merged);
+            return merged;
+          });
         }
       })
       .finally(() => {
@@ -759,6 +799,26 @@ function LessonDetail({
       cancelled = true;
     };
   }, [programId, lesson, contentRetryTick, hydratePart, contentRevision]);
+
+  useEffect(() => {
+    if (!programId || loadingContent || !lesson?.id) return undefined;
+    const neighbors = [lessons[activeIndex - 1], lessons[activeIndex + 1]].filter(Boolean);
+    neighbors.forEach((item) => {
+      if (lessonHasHydratedPart(item, 'lecture') && !item._slim) return;
+      if (hydratedLessonsRef.current.has(`${programId}|${item.id}|${contentRevision}`)) return;
+      if (peekProgramLesson?.(programId, item.id, {
+        parts: ['lecture'],
+        revision: contentRevision,
+        programDocId: programId,
+      })) return;
+      getProgramLesson(programId, item.id, {
+        parts: ['lecture'],
+        programDocId: programId,
+        revision: contentRevision,
+      }).catch(() => {});
+    });
+    return undefined;
+  }, [programId, lesson?.id, activeIndex, lessons, loadingContent, contentRevision]);
 
   const setIndex = (i) => openLightbox(images, i);
   const handleRailCollapsedChange = useCallback((collapsed) => {

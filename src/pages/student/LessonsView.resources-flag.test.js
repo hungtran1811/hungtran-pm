@@ -17,6 +17,7 @@ vi.mock('../../services/students.service.js', () => ({
 
 vi.mock('../../services/curriculum.service.js', () => ({
   getProgramLesson: vi.fn(async () => null),
+  peekProgramLesson: vi.fn(() => null),
 }));
 
 import { LessonsView } from './LessonsView.jsx';

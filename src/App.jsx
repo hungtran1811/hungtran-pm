@@ -1,7 +1,8 @@
-import { lazy, Suspense } from 'react';
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { lazy, Suspense, useEffect } from 'react';
+import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { ProtectedRoute } from './ui/components/ProtectedRoute.jsx';
-import { FullPageLoader } from './ui/components/Spinner.jsx';
+import { FullPageLoader, Spinner } from './ui/components/Spinner.jsx';
+import { AppShell } from './ui/components/AppShell.jsx';
 import { LoginPage } from './pages/admin/Login.jsx';
 import { ForbiddenPage } from './pages/admin/Forbidden.jsx';
 import { HomePage } from './pages/Home.jsx';
@@ -70,10 +71,38 @@ function SubmissionsToReportsRedirect() {
   return <Navigate to={`/admin/reports${search}`} replace />;
 }
 
-function AdminSuspense({ children }) {
+function AdminPageFallback() {
+  return (
+    <div className="flex min-h-[40vh] items-center justify-center" role="status" aria-live="polite" aria-label="Đang tải trang...">
+      <Spinner />
+    </div>
+  );
+}
+
+function prefetchAdminPages() {
+  import('./pages/admin/Dashboard.jsx');
+  import('./pages/admin/Classes.jsx');
+  import('./pages/admin/Students.jsx');
+  import('./pages/admin/ReportsHub.jsx');
+  import('./pages/admin/Lessons.jsx');
+  import('./pages/admin/AnalyticsPage.jsx');
+  import('./pages/admin/Settings.jsx');
+  import('./pages/admin/MiniGames.jsx');
+  import('./pages/admin/Submissions.jsx');
+}
+
+function AdminLayout() {
+  useEffect(() => {
+    prefetchAdminPages();
+  }, []);
+
   return (
     <ProtectedRoute>
-      <Suspense fallback={<FullPageLoader label="Đang tải trang..." />}>{children}</Suspense>
+      <AppShell>
+        <Suspense fallback={<AdminPageFallback />}>
+          <Outlet />
+        </Suspense>
+      </AppShell>
     </ProtectedRoute>
   );
 }
@@ -91,11 +120,7 @@ function AnalyticsEntry() {
     params.set('tab', 'active');
     return <Navigate to={`/admin/analytics?${params.toString()}`} replace />;
   }
-  return (
-    <AdminSuspense>
-      <AnalyticsPage />
-    </AdminSuspense>
-  );
+  return <AnalyticsPage />;
 }
 
 export default function App() {
@@ -134,84 +159,30 @@ export default function App() {
       <Route path="/admin/login" element={<LoginPage />} />
       <Route path="/admin/forbidden" element={<ForbiddenPage />} />
 
-      <Route
-        path="/admin"
-        element={
-          <AdminSuspense>
-            <DashboardPage />
-          </AdminSuspense>
-        }
-      />
-      <Route
-        path="/admin/classes"
-        element={
-          <AdminSuspense>
-            <ClassesPage />
-          </AdminSuspense>
-        }
-      />
-      <Route
-        path="/admin/students"
-        element={
-          <AdminSuspense>
-            <StudentsPage />
-          </AdminSuspense>
-        }
-      />
-      <Route
-        path="/admin/reports"
-        element={
-          FEATURE_PROGRESS_REPORTS_ENABLED ? (
-            <AdminSuspense>
-              <ReportsHubPage />
-            </AdminSuspense>
-          ) : (
-            <LegacyReportsRedirect />
-          )
-        }
-      />
-      <Route path="/admin/feedback" element={<LegacyFeedbackRedirect />} />
-      <Route
-        path="/admin/lessons"
-        element={
-          <AdminSuspense>
-            <LessonsPage />
-          </AdminSuspense>
-        }
-      />
-      <Route
-        path="/admin/games"
-        element={
-          <AdminSuspense>
-            <MiniGamesPage />
-          </AdminSuspense>
-        }
-      />
-      {FEATURE_DRIVE_SUBMISSION_ENABLED ? (
+      <Route path="/admin" element={<AdminLayout />}>
+        <Route index element={<DashboardPage />} />
+        <Route path="classes" element={<ClassesPage />} />
+        <Route path="students" element={<StudentsPage />} />
         <Route
-          path="/admin/submissions"
-          element={
-            FEATURE_PROGRESS_REPORTS_ENABLED ? (
-              <SubmissionsToReportsRedirect />
-            ) : (
-              <AdminSuspense>
-                <SubmissionsPage />
-              </AdminSuspense>
-            )
-          }
+          path="reports"
+          element={FEATURE_PROGRESS_REPORTS_ENABLED ? <ReportsHubPage /> : <LegacyReportsRedirect />}
         />
-      ) : null}
-      <Route path="/admin/analytics" element={<AnalyticsEntry />} />
-      <Route
-        path="/admin/settings"
-        element={
-          <AdminSuspense>
-            <SettingsPage />
-          </AdminSuspense>
-        }
-      />
-      <Route path="/admin/quiz" element={<Navigate to="/admin/analytics" replace />} />
-      <Route path="/admin/scores" element={<Navigate to="/admin/analytics" replace />} />
+        <Route path="feedback" element={<LegacyFeedbackRedirect />} />
+        <Route path="lessons" element={<LessonsPage />} />
+        <Route path="games" element={<MiniGamesPage />} />
+        {FEATURE_DRIVE_SUBMISSION_ENABLED ? (
+          <Route
+            path="submissions"
+            element={
+              FEATURE_PROGRESS_REPORTS_ENABLED ? <SubmissionsToReportsRedirect /> : <SubmissionsPage />
+            }
+          />
+        ) : null}
+        <Route path="analytics" element={<AnalyticsEntry />} />
+        <Route path="settings" element={<SettingsPage />} />
+        <Route path="quiz" element={<Navigate to="/admin/analytics" replace />} />
+        <Route path="scores" element={<Navigate to="/admin/analytics" replace />} />
+      </Route>
 
       <Route path="/404" element={<NotFoundPage />} />
       <Route path="*" element={<Navigate to="/404" replace />} />

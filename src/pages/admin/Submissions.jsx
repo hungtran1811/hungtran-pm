@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ExternalLink, FolderOpen, RefreshCw, Upload } from 'lucide-react';
-import { AppShell } from '../../ui/components/AppShell.jsx';
+import { useAdminPageChrome } from '../../ui/components/adminShellChrome.jsx';
 import { Badge } from '../../ui/components/Badge.jsx';
 import { Button } from '../../ui/components/Button.jsx';
 import { ClassFilterBar } from '../../ui/components/ClassFilterBar.jsx';
@@ -110,36 +110,33 @@ export function SubmissionsPage() {
   const schoolPackUrl = driveFolderUrl(selectedClassDoc?.driveSchoolPackFolderId);
   const schoolPackProgram = programs.find((item) => item.id === selectedClassDoc?.curriculumProgramId);
   const schoolPackLabel = schoolPackFolderName(schoolPackProgram?.totalSessionCount);
+  const submissionActions = useMemo(() => (
+    selectedClass ? (
+      <Button
+        variant="secondary"
+        size="sm"
+        onClick={() => loadRows(selectedClass, { keepRows: true })}
+        disabled={loading}
+      >
+        <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+        Làm mới
+      </Button>
+    ) : null
+  ), [loadRows, loading, selectedClass]);
+  useAdminPageChrome('Bài nộp Drive', FEATURE_DRIVE_SUBMISSION_ENABLED ? submissionActions : null);
 
   if (!FEATURE_DRIVE_SUBMISSION_ENABLED) {
     return (
-      <AppShell title="Bài nộp Drive">
-        <EmptyState
-          icon={<Upload className="h-7 w-7" />}
-          title="Chức năng nộp bài đang tắt"
-          description="Bật FEATURE_DRIVE_SUBMISSION_ENABLED để xem bài nộp."
-        />
-      </AppShell>
+      <EmptyState
+        icon={<Upload className="h-7 w-7" />}
+        title="Chức năng nộp bài đang tắt"
+        description="Bật FEATURE_DRIVE_SUBMISSION_ENABLED để xem bài nộp."
+      />
     );
   }
 
   return (
-    <AppShell
-      title="Bài nộp Drive"
-      actions={
-        selectedClass ? (
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => loadRows(selectedClass, { keepRows: true })}
-            disabled={loading}
-          >
-            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-            Làm mới
-          </Button>
-        ) : null
-      }
-    >
+    <>
       <div className="space-y-5">
         {loadingClasses ? (
           <LoadingCatState message="Đang tải danh sách lớp..." />
@@ -325,6 +322,6 @@ export function SubmissionsPage() {
           </>
         )}
       </div>
-    </AppShell>
+    </>
   );
 }

@@ -22,6 +22,7 @@ import {
   retireLessonHtmlFileIds,
 } from '../lib/lessonHtmlDrive.js';
 import { normalizeLessonResources } from '../lib/lessonResources.js';
+import { createMemoryCache } from '../lib/memoryCache.js';
 import { normalizeLesson, toCurriculumProgramModel } from '../models/index.js';
 import {
   deleteLessonHtmlFile,
@@ -32,6 +33,60 @@ import {
 export { LESSON_DOCUMENT_MAX_BYTES, lessonDocumentSizeBytes } from '../lib/curriculumSize.js';
 
 const programsRef = collection(db, 'curriculumPrograms');
+
+const PROGRAM_LIST_TTL_MS = 90_000;
+const programLessonCache = createMemoryCache({ max: 64, ttlMs: 10 * 60 * 1000 });
+const programLessonInflight = new Map();
+const programRevisionById = new Map();
+let lessonCacheGeneration = 0;
+
+let programListCache = null;
+let programListInflight = null;
+let programListEpoch = 0;
+
+function lessonPartsKey(parts) {
+  if (!Array.isArray(parts) || parts.length === 0) return 'all';
+  return [...parts].map(String).sort().join(',');
+}
+
+function programRevisionValue(revision) {
+  if (revision == null || revision === '') return '';
+  if (typeof revision?.getTime === 'function') return String(revision.getTime());
+  return String(revision);
+}
+
+function lessonCacheKey(programDocId, lessonId, parts, revision) {
+  return `${programDocId}|${lessonId}|${lessonPartsKey(parts)}|${programRevisionValue(revision)}`;
+}
+
+function rememberProgramRevision(programId, revision) {
+  if (!programId) return;
+  const next = programRevisionValue(revision);
+  const previous = programRevisionById.get(programId);
+  if (previous !== undefined && previous !== next) {
+    invalidateProgramLessonCache();
+  }
+  programRevisionById.set(programId, next);
+}
+
+export function invalidateProgramLessonCache() {
+  lessonCacheGeneration += 1;
+  programLessonCache.clear();
+  programLessonInflight.clear();
+}
+
+export function invalidateCurriculumProgramsCache() {
+  programListEpoch += 1;
+  programListCache = null;
+  programListInflight = null;
+}
+
+export function peekProgramLesson(programId, lessonId, { parts, revision, programDocId } = {}) {
+  if (!programId || !lessonId) return null;
+  const docId = programDocId || programId;
+  const resolvedRevision = revision ?? programRevisionById.get(docId) ?? programRevisionById.get(programId) ?? '';
+  return programLessonCache.get(lessonCacheKey(docId, lessonId, parts, resolvedRevision)) ?? null;
+}
 
 /**
  * Map ID cũ → ID chuẩn (dùng cho quiz bank keys khi ghi).
@@ -378,6 +433,8 @@ export async function createProgram(programId, meta) {
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
+  invalidateCurriculumProgramsCache();
+  invalidateProgramLessonCache();
   return id;
 }
 
@@ -391,17 +448,38 @@ export async function updateProgramMeta(programId, meta) {
     ...normalizeMeta(meta),
     updatedAt: serverTimestamp(),
   });
+  invalidateCurriculumProgramsCache();
+  invalidateProgramLessonCache();
 }
 
-export async function listCurriculumPrograms() {
-  const snapshot = await getDocs(query(programsRef, orderBy('name', 'asc')));
-  return snapshot.docs.map((snap) => toCurriculumProgramModel(snap, []));
+export async function listCurriculumPrograms({ force = false } = {}) {
+  if (!force && programListCache && Date.now() - programListCache.fetchedAt < PROGRAM_LIST_TTL_MS) {
+    return programListCache.programs;
+  }
+  if (!force && programListInflight) return programListInflight;
+
+  const epochAtStart = programListEpoch;
+  const pending = getDocs(query(programsRef, orderBy('name', 'asc')))
+    .then((snapshot) => {
+      const programs = snapshot.docs.map((snap) => toCurriculumProgramModel(snap, []));
+      if (epochAtStart === programListEpoch) {
+        programListCache = { programs, fetchedAt: Date.now() };
+      }
+      return programs;
+    })
+    .finally(() => {
+      if (programListInflight === pending) programListInflight = null;
+    });
+
+  programListInflight = pending;
+  return pending;
 }
 
 /** full=false: chỉ metadata + lessonIndex (học sinh — không tải nội dung bài). */
 export async function getCurriculumProgram(programId, { full = true } = {}) {
   const snapshot = await readProgramSnapshot(programId);
   if (!snapshot) return null;
+  rememberProgramRevision(snapshot.id, snapshot.data()?.updatedAt);
   const lessons = await resolveLessonsForProgram(snapshot.data(), snapshot.id, { full });
   return toCurriculumProgramModel(snapshot, lessons);
 }
@@ -425,34 +503,96 @@ export async function saveLessonResources(programId, lessonId, resources) {
   }
   const next = normalizeLessonResources(resources);
   await updateDoc(lessonRef, { resources: next });
+  invalidateProgramLessonCache();
   return next;
 }
 
-export async function getProgramLesson(programId, lessonId, { parts, force = false } = {}) {
-  if (!programId || !lessonId) return null;
-  const snapshot = await readProgramSnapshot(programId);
-  if (!snapshot) return null;
+async function readLessonDocument(programId, lessonId, programDocId) {
+  const candidateIds = [];
+  const seen = new Set();
+  const addCandidate = (id) => {
+    if (!id || seen.has(id)) return;
+    seen.add(id);
+    candidateIds.push(id);
+  };
+  addCandidate(programDocId);
+  for (const candidateId of programDocIdCandidates(programDocId || programId)) {
+    addCandidate(candidateId);
+  }
 
-  let loaded = null;
-  for (const candidateId of programDocIdCandidates(snapshot.id)) {
+  for (const candidateId of candidateIds) {
     const lessonSnap = await getDoc(
       doc(db, 'curriculumPrograms', candidateId, 'lessons', lessonId),
     );
     if (lessonSnap.exists()) {
-      loaded = normalizeLesson({ ...lessonSnap.data(), id: lessonSnap.id }, 0);
-      break;
+      return {
+        loaded: normalizeLesson({ ...lessonSnap.data(), id: lessonSnap.id }, 0),
+        programDocId: candidateId,
+      };
     }
   }
 
-  if (!loaded) {
-    const embedded = snapshot.data()?.lessons;
-    if (Array.isArray(embedded)) {
-      const found = embedded.find((lesson, index) => (lesson.id || `lesson-${index + 1}`) === lessonId);
-      if (found) loaded = normalizeLesson({ ...found, id: found.id || lessonId }, 0);
+  const snapshot = await readProgramSnapshot(programId);
+  if (!snapshot) return null;
+  rememberProgramRevision(snapshot.id, snapshot.data()?.updatedAt);
+  const embedded = snapshot.data()?.lessons;
+  if (Array.isArray(embedded)) {
+    const found = embedded.find((lesson, index) => (lesson.id || `lesson-${index + 1}`) === lessonId);
+    if (found) {
+      return {
+        loaded: normalizeLesson({ ...found, id: found.id || lessonId }, 0),
+        programDocId: snapshot.id,
+      };
     }
   }
-  if (!loaded) return null;
-  return hydrateLessonHtml(loaded, { programId: snapshot.id, parts, force });
+  return null;
+}
+
+export async function getProgramLesson(
+  programId,
+  lessonId,
+  { parts, force = false, programDocId, revision } = {},
+) {
+  if (!programId || !lessonId) return null;
+
+  const resolvedDocId = programDocId || programId;
+  const resolvedRevision = revision ?? programRevisionById.get(resolvedDocId) ?? programRevisionById.get(programId) ?? '';
+  const cacheKey = lessonCacheKey(resolvedDocId, lessonId, parts, resolvedRevision);
+
+  if (!force) {
+    const cached = programLessonCache.get(cacheKey);
+    if (cached) return cached;
+    const pending = programLessonInflight.get(cacheKey);
+    if (pending) return pending;
+  }
+
+  const generation = lessonCacheGeneration;
+  const pending = (async () => {
+    const found = await readLessonDocument(programId, lessonId, programDocId);
+    if (!found) return null;
+    const hydrated = await hydrateLessonHtml(found.loaded, {
+      programId: found.programDocId,
+      parts,
+      force,
+    });
+    if (generation === lessonCacheGeneration && hydrated) {
+      programLessonCache.set(
+        lessonCacheKey(found.programDocId, lessonId, parts, resolvedRevision),
+        hydrated,
+      );
+      if (found.programDocId !== resolvedDocId) {
+        programLessonCache.set(cacheKey, hydrated);
+      }
+    }
+    return hydrated;
+  })().finally(() => {
+    if (programLessonInflight.get(cacheKey) === pending) {
+      programLessonInflight.delete(cacheKey);
+    }
+  });
+
+  if (!force) programLessonInflight.set(cacheKey, pending);
+  return pending;
 }
 
 export function subscribeCurriculumProgram(programId, onData, onError, { full = true } = {}) {
@@ -480,6 +620,7 @@ export function subscribeCurriculumProgram(programId, onData, onError, { full = 
                 if (current === generation) onData(null);
                 return;
               }
+              rememberProgramRevision(snapshot.id, snapshot.data()?.updatedAt);
               const lessons = await resolveLessonsForProgram(snapshot.data(), snapshot.id, { full });
               if (cancelled || current !== generation) return;
               onData(toCurriculumProgramModel(snapshot, lessons));
@@ -589,6 +730,8 @@ export async function saveProgramLessons(programId, lessons) {
   });
 
   await batch.commit();
+  invalidateCurriculumProgramsCache();
+  invalidateProgramLessonCache();
 
   const cleanupPending = [];
   try {

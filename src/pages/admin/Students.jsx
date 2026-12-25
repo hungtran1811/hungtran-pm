@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Check, Eye, History, Plus, School, Users, X } from 'lucide-react';
-import { AppShell } from '../../ui/components/AppShell.jsx';
+import { useAdminPageChrome } from '../../ui/components/adminShellChrome.jsx';
 import { Button } from '../../ui/components/Button.jsx';
 import { Badge } from '../../ui/components/Badge.jsx';
 import { Modal } from '../../ui/components/Modal.jsx';
@@ -238,20 +238,20 @@ export function StudentsPage() {
     }
   };
 
-  return (
-    <AppShell
-      title="Học sinh"
-      actions={
-        <Button
-          size="sm"
-          onClick={() => { setEditing(null); setShowForm(true); }}
-          disabled={!selectedClass || isAllClasses}
-        >
-          <Plus className="h-4 w-4" />
-          Thêm học sinh
-        </Button>
-      }
+  const studentActions = useMemo(() => (
+    <Button
+      size="sm"
+      onClick={() => { setEditing(null); setShowForm(true); }}
+      disabled={!selectedClass || isAllClasses}
     >
+      <Plus className="h-4 w-4" />
+      Thêm học sinh
+    </Button>
+  ), [isAllClasses, selectedClass]);
+  useAdminPageChrome('Học sinh', studentActions);
+
+  return (
+    <>
       {loadingClasses ? (
         <LoadingCatState message="Đang tải danh sách lớp..." />
       ) : classes.length === 0 ? (
@@ -353,7 +353,7 @@ export function StudentsPage() {
       {historyTarget && (
         <StudentHistoryModal student={historyTarget} onClose={() => setHistoryTarget(null)} />
       )}
-    </AppShell>
+    </>
   );
 }
 

@@ -13,7 +13,7 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { Button } from '../../ui/components/Button.jsx';
-import { AppShell } from '../../ui/components/AppShell.jsx';
+import { useAdminPageChrome } from '../../ui/components/adminShellChrome.jsx';
 import { StatCard } from '../../ui/components/StatCard.jsx';
 import { EmptyState } from '../../ui/components/EmptyState.jsx';
 import { SkeletonCardGrid, SkeletonRows } from '../../ui/components/Skeleton.jsx';
@@ -206,8 +206,10 @@ export function AnalyticsPage() {
     </div>
   );
 
+  useAdminPageChrome('Thống kê');
+
   return (
-    <AppShell title="Thống kê">
+    <>
       {!hasLoaded && !loading ? (
         <div className="space-y-5">
           {toolbar}
@@ -398,7 +400,7 @@ export function AnalyticsPage() {
           )}
         </div>
       )}
-    </AppShell>
+    </>
   );
 }
 

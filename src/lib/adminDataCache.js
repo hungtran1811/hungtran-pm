@@ -18,6 +18,12 @@ export function invalidateAdminDataCache() {
   inflight.clear();
 }
 
+export function peekAdminBaseData({ activeStudentsOnly = true } = {}) {
+  const cached = entries.get(cacheKey(activeStudentsOnly));
+  if (!cached || Date.now() - cached.fetchedAt >= TTL_MS) return null;
+  return cached;
+}
+
 async function loadAdminBaseData(activeStudentsOnly) {
   const classes = await listClasses();
   const studentClassCodes = classes

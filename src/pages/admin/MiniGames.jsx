@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Dices, Gift, Hash, Layers, Search, Sparkles } from 'lucide-react';
-import { AppShell } from '../../ui/components/AppShell.jsx';
+import { useAdminPageChrome } from '../../ui/components/adminShellChrome.jsx';
 import { SkeletonRows } from '../../ui/components/Skeleton.jsx';
 import { Spinner } from '../../ui/components/Spinner.jsx';
 import { useToast } from '../../ui/components/Toast.jsx';
@@ -142,8 +142,10 @@ export function MiniGamesPage() {
 
   const gameProps = hubGameProps(hubCtx);
 
+  useAdminPageChrome('Mini game');
+
   return (
-    <AppShell title="Mini game">
+    <>
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
         {gameCards.map((game) => {
           const Icon = GAME_ICONS[game.id] || Sparkles;
@@ -240,6 +242,6 @@ export function MiniGamesPage() {
           )}
         </div>
       )}
-    </AppShell>
+    </>
   );
 }

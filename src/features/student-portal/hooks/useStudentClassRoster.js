@@ -54,25 +54,38 @@ export function useStudentClassRoster({ classCode, navigate }) {
     setRosterLoading(true);
     setClassDoc(null);
 
-    const loadRoster = (canonicalCode) => fetchClassRoster(canonicalCode)
-      .then((payload) => {
-        if (!isCurrent()) return;
-        setStudents(Array.isArray(payload.students) ? payload.students : []);
-        setRosterError('');
-        setRosterLoading(false);
-      })
-      .catch((rosterFailure) => {
-        if (!isCurrent()) return;
-        setRosterError(rosterFailure.message || 'Không tải được danh sách học sinh.');
-        setRosterLoading(false);
-      });
+    let rosterCode = classCode;
+    const loadRoster = (canonicalCode) => {
+      rosterCode = canonicalCode;
+      return fetchClassRoster(canonicalCode)
+        .then((payload) => {
+          if (!isCurrent() || rosterCode !== canonicalCode) return;
+          setStudents(Array.isArray(payload.students) ? payload.students : []);
+          setRosterError('');
+          setRosterLoading(false);
+        })
+        .catch((rosterFailure) => {
+          if (!isCurrent() || rosterCode !== canonicalCode) return;
+          setRosterError(rosterFailure.message || 'Không tải được danh sách học sinh.');
+          setRosterLoading(false);
+        });
+    };
+
+    const rosterReady = loadRoster(classCode);
 
     fetchClassContext(classCode)
       .then(async (payload) => {
         if (!isCurrent()) return;
         setClassDoc(payload.class);
         setLoading(false);
-        await loadRoster(payload.class.classCode);
+        const canonicalCode = payload.class?.classCode || classCode;
+        if (canonicalCode !== classCode) {
+          setRosterLoading(true);
+          setRosterError('');
+          await loadRoster(canonicalCode);
+          return;
+        }
+        await rosterReady;
       })
       .catch((contextError) => {
         if (!isCurrent()) return;
