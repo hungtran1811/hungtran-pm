@@ -13,6 +13,7 @@ import { handler as classResolve } from '../netlify/functions/class-resolve.js';
 import { handler as classRoster } from '../netlify/functions/class-roster.js';
 import { handler as classContext } from '../netlify/functions/class-context.js';
 import { handler as studentAction } from '../netlify/functions/student-action.js';
+import { handler as studentWorkspace } from '../netlify/functions/student-workspace.js';
 import { handler as upLevel } from '../netlify/functions/up-level.js';
 import { handler as classAccessAudit } from '../netlify/functions/class-access-audit.js';
 
@@ -41,11 +42,13 @@ const handlers = new Map([
   ['/class-roster', classRoster],
   ['/class-context', classContext],
   ['/student-action', studentAction],
+  ['/student-workspace', studentWorkspace],
   ['/class-access-audit', classAccessAudit],
   ['/.netlify/functions/class-resolve', classResolve],
   ['/.netlify/functions/class-roster', classRoster],
   ['/.netlify/functions/class-context', classContext],
   ['/.netlify/functions/student-action', studentAction],
+  ['/.netlify/functions/student-workspace', studentWorkspace],
   ['/up-level', upLevel],
   ['/.netlify/functions/up-level', upLevel],
   ['/.netlify/functions/class-access-audit', classAccessAudit],

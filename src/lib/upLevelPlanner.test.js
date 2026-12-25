@@ -290,6 +290,20 @@ describe('planUpLevel', () => {
     expect(preview.archive.files).toMatchObject({ recordCount: null, countReliable: false });
   });
 
+  it('counts current-course records from the latest history end when the class start is missing', () => {
+    const preview = planUpLevel(
+      input({
+        sourceClass: sourceClass({
+          currentCourseStartedAt: null,
+          courseHistory: [{ programId: 'scratch-basic', endedAt: started, sessionsTaught: 14 }],
+        }),
+      }),
+    );
+
+    expect(preview.archive.reports).toMatchObject({ recordCount: 1, countReliable: true });
+    expect(codes(preview.warnings)).not.toContain('SOURCE_COURSE_WINDOW_UNRELIABLE');
+  });
+
   it('starts target progress at zero and lists the fields that reset', () => {
     const preview = planUpLevel(input());
 

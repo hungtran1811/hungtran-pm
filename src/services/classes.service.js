@@ -194,6 +194,8 @@ export async function addStudiedCourse(classCode, { program, sessionsTaught }) {
   const total = Number(program?.totalSessionCount) || 0;
   const taught = Math.max(1, Math.min(Number(sessionsTaught) || total || 1, total || 50));
   const endedAt = Timestamp.now();
+  const previousEnd = history.length ? history[history.length - 1]?.endedAt : null;
+  const startedAt = previousEnd || data.createdAt || null;
   history.push({
     courseRunId: `cr-${stableHash(JSON.stringify({
       classCode: normalizeClassLookupInput(classCode),
@@ -205,12 +207,15 @@ export async function addStudiedCourse(classCode, { program, sessionsTaught }) {
     sessionsTaught: taught,
     totalSessions: total || taught,
     finalMode: program.finalMode === 'exam' ? 'exam' : 'project',
+    ...(startedAt ? { startedAt } : {}),
     endedAt,
   });
-  await updateDoc(classRef, {
+  const patch = {
     courseHistory: history,
     updatedAt: serverTimestamp(),
-  });
+  };
+  if (!data.currentCourseStartedAt) patch.currentCourseStartedAt = endedAt;
+  await updateDoc(classRef, patch);
 }
 
 export async function removeStudiedCourse(classCode, index) {

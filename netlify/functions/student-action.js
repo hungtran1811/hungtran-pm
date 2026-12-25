@@ -11,7 +11,6 @@ import {
   namesMatchStudent,
   reportDocId,
 } from './_lib/studentCommands.js';
-import { STUDENT_REQUEST_RECEIVED } from '../../src/lib/studentPortalDto.js';
 import { checkRateLimit } from './_lib/rateLimit.js';
 import { clientIp, json, parseJsonBody, preflight } from './_lib/http.js';
 import { logFunctionError } from './_lib/functionLog.js';
@@ -71,15 +70,13 @@ export async function handler(event) {
     if (action === 'submit-proposal') {
       const plan = buildProposalWrite(student, classData, body.form || {});
       if (!plan.ok) return json(plan.status, { error: plan.error });
-      if (plan.patch) {
-        await studentRef.update({
-          ...plan.patch,
-          projectNameSubmittedAt: FieldValue.serverTimestamp(),
-          updatedAt: FieldValue.serverTimestamp(),
-        });
-      }
+      await studentRef.update({
+        ...plan.patch,
+        projectNameSubmittedAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
       await padResponse(startedAt);
-      return json(200, { message: STUDENT_REQUEST_RECEIVED });
+      return json(200, { message: 'Đã gửi đề xuất dự án.' });
     }
 
     if (action === 'update-links') {
@@ -118,7 +115,7 @@ export async function handler(event) {
         existing,
       });
       if (!plan.ok) throw fail(plan.status, plan.error);
-      if (plan.skip || plan.replay) return;
+      if (plan.replay) return;
       tx.set(reportRef, {
         ...plan.report,
         submittedAt: FieldValue.serverTimestamp(),
@@ -140,7 +137,7 @@ export async function handler(event) {
       });
     });
     await padResponse(startedAt);
-    return json(200, { message: STUDENT_REQUEST_RECEIVED });
+    return json(200, { message: 'Đã gửi báo cáo.' });
   } catch (error) {
     if (error.status) return json(error.status, { error: error.message });
     logFunctionError('student-action', 'STUDENT_ACTION_FAILED', error);

@@ -1,34 +1,22 @@
-import { useEffect, useState } from 'react';
-import { ChevronDown, FolderKanban, Send } from 'lucide-react';
+import { useState } from 'react';
+import { FolderKanban, Send } from 'lucide-react';
 import { Button } from '../../ui/components/Button.jsx';
 import { Field, Input, Textarea } from '../../ui/components/Field.jsx';
 import { useToast } from '../../ui/components/Toast.jsx';
 import { submitProjectName } from '../../services/students.service.js';
 import { getErrorMessage } from '../../lib/firestore.js';
-import { STUDENT_REQUEST_RECEIVED } from '../../lib/studentPortalDto.js';
+import { isProjectNameAwaitingReview, projectNameAwaitingReview } from '../../lib/classFinalMode.js';
 
-/**
- * Same form and same answer for every student: the portal must not know whether a proposal is
- * missing, pending or approved, so it never claims that a proposal was stored either.
- */
-export function ProjectNameSetup({ student, classCode }) {
+export function ProjectNameSetup({ student, classCode, onSubmitted }) {
   const toast = useToast();
-  const [name, setName] = useState('');
-  const [topic, setTopic] = useState('');
-  const [problem, setProblem] = useState('');
-  const [features, setFeatures] = useState('');
+  const rejected = student.projectNameStatus === 'rejected';
+  const [name, setName] = useState(
+    () => (rejected ? student.projectNameSubmission || '' : ''),
+  );
+  const [topic, setTopic] = useState(() => student.projectTopic || '');
+  const [problem, setProblem] = useState(() => student.projectProblemSolution || '');
+  const [features, setFeatures] = useState(() => student.projectPlannedFeatures || '');
   const [submitting, setSubmitting] = useState(false);
-  const [received, setReceived] = useState(false);
-  const [open, setOpen] = useState(true);
-
-  useEffect(() => {
-    setReceived(false);
-    setOpen(true);
-    setName('');
-    setTopic('');
-    setProblem('');
-    setFeatures('');
-  }, [classCode, student.id]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -42,8 +30,8 @@ export function ProjectNameSetup({ student, classCode }) {
         projectProblemSolution: problem,
         projectPlannedFeatures: features,
       });
-      toast.info(STUDENT_REQUEST_RECEIVED);
-      setReceived(true);
+      toast.success('Đã gửi đề xuất dự án. Giáo viên sẽ duyệt sớm.');
+      onSubmitted?.();
     } catch (error) {
       toast.error(getErrorMessage(error));
     } finally {
@@ -53,28 +41,34 @@ export function ProjectNameSetup({ student, classCode }) {
 
   return (
     <div className="mb-3">
-      <details
-        open={open}
-        onToggle={(e) => setOpen(e.currentTarget.open)}
-        className="card group overflow-hidden border-brand-200 shadow-md dark:border-brand-500/30"
-      >
-        <summary className="flex cursor-pointer list-none items-start gap-3 border-b border-brand-100 bg-gradient-to-r from-brand-50 to-white px-4 py-3 dark:border-brand-500/20 dark:from-brand-500/10 dark:to-slate-900">
+      <div className="card overflow-hidden border-brand-200 shadow-md dark:border-brand-500/30">
+        <div className="flex items-start gap-3 border-b border-brand-100 bg-gradient-to-r from-brand-50 to-white px-4 py-3 dark:border-brand-500/20 dark:from-brand-500/10 dark:to-slate-900">
           <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-600 text-white">
             <FolderKanban className="h-4 w-4" />
           </span>
-          <span className="min-w-0 flex-1">
-            <span className="block font-semibold text-slate-800 dark:text-slate-100">Đề xuất sản phẩm cá nhân</span>
-            <span className="mt-0.5 block text-sm text-slate-500 dark:text-slate-400">
-              Gửi tên và ý tưởng dự án để giáo viên duyệt.
-            </span>
-          </span>
-          <ChevronDown className="mt-2 h-4 w-4 shrink-0 text-slate-500 transition group-open:rotate-180" aria-hidden="true" />
-        </summary>
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold text-slate-800 dark:text-slate-100">Đề xuất sản phẩm cá nhân</p>
+            <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
+              Gửi tên, chủ đề và ý tưởng để giáo viên duyệt.
+            </p>
+          </div>
+        </div>
 
         <form onSubmit={handleSubmit} className="space-y-3 p-4">
-          <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
-            Giáo viên duyệt đề xuất và báo kết quả trên lớp. Đề xuất gửi lại chỉ được ghi nhận khi giáo viên yêu cầu em sửa. Muốn đổi tên, em báo giáo viên.
-          </p>
+          {rejected && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
+              <p className="font-medium">Đề xuất chưa được duyệt — hãy chỉnh sửa và gửi lại</p>
+              {student.projectNameSubmission && (
+                <p className="mt-1">
+                  Đã gửi: <em>{student.projectNameSubmission}</em>
+                </p>
+              )}
+              {student.projectNameReviewNote ? (
+                <p className="mt-1">{student.projectNameReviewNote}</p>
+              ) : null}
+            </div>
+          )}
+
           <Field label="Tên dự án" required>
             <Input
               value={name}
@@ -119,13 +113,22 @@ export function ProjectNameSetup({ student, classCode }) {
             <Send className="h-4 w-4" />
             Gửi đề xuất dự án
           </Button>
-          {received ? (
-            <p role="status" className="text-sm text-slate-600 dark:text-slate-300">
-              {STUDENT_REQUEST_RECEIVED}
-            </p>
-          ) : null}
         </form>
-      </details>
+      </div>
+    </div>
+  );
+}
+
+export function ProjectNamePendingBanner({ student }) {
+  if (!isProjectNameAwaitingReview(student)) return null;
+  const name = projectNameAwaitingReview(student);
+  return (
+    <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
+      <p className="font-medium">Đề xuất dự án đang chờ giáo viên duyệt</p>
+      <p className="mt-1">
+        <em>{name}</em>
+        {student.projectTopic ? ` · Chủ đề: ${student.projectTopic}` : ''}
+      </p>
     </div>
   );
 }

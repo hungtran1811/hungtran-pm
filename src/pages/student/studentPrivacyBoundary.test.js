@@ -34,7 +34,7 @@ const ALLOWED_SERVICE_IMPORTS = new Set([
 const ALLOWED_SERVICE_MODULES = new Set(['spy.service.js', 'showdown.service.js']);
 
 const ADMIN_ONLY_FIELD_READ =
-  /\bstudent\??\.(projectName\w*|projectTopic|projectProblemSolution|projectPlannedFeatures|project\w+Url|current(ProgressPercent|Stage|Status|Difficulties)|latestReportId|lastReportedAt|openedLessonIds|progressStalledCount)\b/;
+  /\bstudent\??\.(latestReportId|lastReportedAt|openedLessonIds|progressStalledCount|pastCourses|currentDifficulties)\b/;
 
 function sourceFiles(dir) {
   return readdirSync(dir).flatMap((name) => {
@@ -74,7 +74,7 @@ describe('student portal privacy boundary', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('never reads Admin-only fields from the student object', () => {
+  it('never reads history, stored reports, or other Admin-only fields from the student object', () => {
     const offenders = files.filter((file) => ADMIN_ONLY_FIELD_READ.test(readFileSync(file, 'utf8')));
     expect(offenders.map((file) => relative(process.cwd(), file))).toEqual([]);
   });

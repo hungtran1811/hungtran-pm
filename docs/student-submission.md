@@ -293,7 +293,7 @@ Flag: `FEATURE_DRIVE_SUBMISSION_ENABLED` trong `src/config/features.js`.
 ## Bảo mật
 
 - Frontend chỉ gửi `classCode`, `studentId`, `studentName`, buổi, tên/size/mime file — không gửi `driveFolderId` hay token Google.
-- Chặn `.exe .msi .bat .cmd .com .scr .ps1` và một số MIME nguy hiểm; allowlist `.zip .py .html .css .js .pdf .txt`.
+- Chặn `.exe .msi .bat .cmd .com .scr .ps1` và một số MIME nguy hiểm; allowlist `.zip .yyz .sb3 .ui .py .html .css .js .pdf .txt`.
 - Rate limit Phase 1: đếm theo IP trong memory process (TODO: store tập trung nếu scale).
 - Không CAPTCHA, không UI chấm điểm trong MVP.
 - Học sinh thấy buổi đã nộp + giờ + tên file qua Function `drive-list-my-submissions` (không có `driveFileId`, không tải file). Client vẫn không đọc collection `submissions`.

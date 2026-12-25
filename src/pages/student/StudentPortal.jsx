@@ -33,6 +33,7 @@ import {
   studentWorkspaceHomePath,
 } from '../../lib/studentWorkspace.js';
 import { DriveSubmitPage } from './DriveSubmitPage.jsx';
+import { ProjectNamePendingBanner, ProjectNameSetup } from './ProjectNameSetup.jsx';
 import { classRoadmapSessions } from '../../lib/submissionLessons.js';
 
 const LessonsViewLazy = lazy(() =>
@@ -134,6 +135,9 @@ export function StudentPortalPage() {
     setSelectedStudentId,
     selectedStudent,
     setSelectedStudent,
+    workspaceReady,
+    workspaceError,
+    refreshWorkspace,
   } = roster;
   const {
     activeSpy,
@@ -332,6 +336,9 @@ export function StudentPortalPage() {
           program,
           student: selectedStudent,
           setActiveLessonSession,
+          workspaceReady,
+          workspaceError,
+          refreshWorkspace,
         }}
       />
     </StudentShell>
@@ -346,6 +353,10 @@ export function StudentPhaseHome() {
   const continueTo = projectWorkspace ? studentLessonsPath(classCode) : studentLearnPath(classCode);
   const projectTo = projectWorkspace ? studentProjectPath(classCode) : studentSubmitPath(classCode);
   const sessionLabel = total > 0 ? `${current}/${total}` : String(current || '—');
+  const approvedName = isProjectNameApproved(student) ? projectNameDisplay(student) : '';
+  const progressLabel = Number.isFinite(Number(student?.currentProgressPercent))
+    ? `${Number(student.currentProgressPercent) || 0}%`
+    : '—';
   const sessions = classRoadmapSessions(classDoc, program);
   const historyOnly = classDoc?.status === 'completed' || classDoc?.status === 'archived';
   const tasks = [
@@ -453,12 +464,12 @@ export function StudentPhaseHome() {
           <p className="mt-1 text-[11px] font-medium text-muted">Buổi hiện tại</p>
         </article>
         <article className="card surface-hover px-3 py-4 sm:px-5">
-          <b className="block text-2xl font-semibold tracking-tight text-ink">—</b>
-          <p className="mt-1 text-[11px] font-medium text-muted">Tiến độ do giáo viên quản lý</p>
+          <b className="block text-2xl font-semibold tracking-tight text-ink">{projectWorkspace ? progressLabel : '—'}</b>
+          <p className="mt-1 text-[11px] font-medium text-muted">{projectWorkspace ? 'Tiến độ sản phẩm' : 'Tiến độ'}</p>
         </article>
         <article className="card surface-hover px-3 py-4 sm:px-5">
-          <b className="block text-2xl font-semibold tracking-tight text-ink">—</b>
-          <p className="mt-1 text-[11px] font-medium text-muted">Báo cáo do giáo viên quản lý</p>
+          <b className="block truncate text-2xl font-semibold tracking-tight text-ink">{approvedName || '—'}</b>
+          <p className="mt-1 text-[11px] font-medium text-muted">{approvedName ? 'Dự án đã duyệt' : 'Dự án'}</p>
         </article>
       </div>
 
@@ -526,15 +537,21 @@ export function StudentPhaseHome() {
         <aside className="card surface-hover p-5 sm:p-6">
           <div className="flex items-start justify-between gap-3">
             <h2 className="text-lg font-semibold text-ink">Dự án của em</h2>
-            <Badge tone="brand">Theo dõi tại lớp</Badge>
+            <Badge tone="brand">{approvedName ? 'Đã duyệt' : 'Theo dõi tại lớp'}</Badge>
           </div>
           <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.14em] text-brand-600 dark:text-brand-300">
             {projectWorkspace ? 'Final Project' : 'Sản phẩm'}
           </p>
-          <h3 className="mt-1 text-2xl font-semibold tracking-tight text-ink">Không gian học tập</h3>
-          <p className="mt-1 text-sm text-muted">Trạng thái sản phẩm và báo cáo do giáo viên quản lý.</p>
+          <h3 className="mt-1 text-2xl font-semibold tracking-tight text-ink">{approvedName || 'Không gian học tập'}</h3>
+          <p className="mt-1 text-sm text-muted">
+            {approvedName
+              ? (student.projectTopic || 'Em mở không gian dự án để xem lại nội dung đã gửi.')
+              : projectWorkspace
+                ? 'Khi lớp vào giai đoạn sản phẩm, em gửi đề xuất để giáo viên duyệt.'
+                : 'Nộp file theo buổi giáo viên đã mở.'}
+          </p>
           {historyOnly ? (
-            <p className="mt-4 text-sm text-muted">Lớp này đã hoàn thành. Em xem lại bài và báo cáo cũ tại đây.</p>
+            <p className="mt-4 text-sm text-muted">Lớp này đã hoàn thành. Em xem lại bài giảng tại đây.</p>
           ) : projectWorkspace || FEATURE_DRIVE_SUBMISSION_ENABLED ? (
             <Link
               to={projectTo}
@@ -615,7 +632,15 @@ export function StudentLearnRoute() {
 }
 
 export function StudentProjectRoute() {
-  const { classCode, classDoc, program, student } = useOutletContext();
+  const {
+    classCode,
+    classDoc,
+    program,
+    student,
+    workspaceReady = true,
+    workspaceError = '',
+    refreshWorkspace,
+  } = useOutletContext();
   const navigate = useNavigate();
   const location = useLocation();
   if (!studentUsesProjectWorkspace(classDoc, program)) {
@@ -626,10 +651,31 @@ export function StudentProjectRoute() {
       />
     );
   }
+  if (!workspaceReady) {
+    return (
+      <EmptyState
+        icon={<FolderKanban className="h-7 w-7" />}
+        title="Chưa tải được thông tin dự án"
+        description={workspaceError || 'Đang tải thông tin dự án...'}
+        action={refreshWorkspace ? <Button onClick={refreshWorkspace}>Thử lại</Button> : null}
+      />
+    );
+  }
+  const awaitingProjectReview = isProjectNameAwaitingReview(student);
+  const showProjectSetup = needsProjectNameSetup(student, classDoc, program);
+  const showProjectNameSection =
+    awaitingProjectReview ||
+    student.projectNameStatus === 'rejected' ||
+    showProjectSetup;
 
   return (
     <div>
-      <p className="mb-4 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300">Thông tin duyệt dự án và tiến độ được giáo viên quản lý. Nếu cần xác nhận, em hãy hỏi giáo viên.</p>
+      {showProjectNameSection &&
+        (showProjectSetup && !awaitingProjectReview ? (
+          <ProjectNameSetup student={student} classCode={classCode} onSubmitted={refreshWorkspace} />
+        ) : (
+          <ProjectNamePendingBanner student={student} />
+        ))}
       <Suspense
         fallback={
           <div className="flex min-h-[8rem] items-center justify-center text-sm text-slate-500">
@@ -641,6 +687,7 @@ export function StudentProjectRoute() {
           classDoc={classDoc}
           program={program}
           student={student}
+          onUpdateStudent={refreshWorkspace}
           onOpenLessons={() => navigate(studentLessonsPath(classCode))}
         />
       </Suspense>

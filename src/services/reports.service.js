@@ -163,7 +163,6 @@ async function writeProgressReport({ student, classDoc, form }) {
       other: form.projectOtherUrl,
     },
   });
-  // No device receipt: the neutral answer is not evidence that the report was stored.
   return result.message;
 }
 

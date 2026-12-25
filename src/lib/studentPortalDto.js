@@ -65,13 +65,6 @@ export function publicClassDtoKeys() {
   ];
 }
 
-/**
- * The only answer to a proposal or a progress report, stored or not. It must not claim that
- * anything was saved: whether it was depends on the proposal state, which students must not learn.
- */
-export const STUDENT_REQUEST_RECEIVED =
-  'Yêu cầu đã được tiếp nhận để kiểm tra. Nếu cần xác nhận kết quả, em hãy hỏi giáo viên.';
-
 export function publicCourseHistoryKeys() {
   return CLASS_HISTORY_FIELDS;
 }
@@ -80,18 +73,56 @@ export function toPublicRosterStudent(id, fullName) {
   return { id, fullName: String(fullName || '').trim() };
 }
 
+const PROPOSAL_STATUSES = new Set(['', 'pending', 'approved', 'rejected']);
+
+function proposalStatus(value) {
+  const status = String(value || '');
+  return PROPOSAL_STATUSES.has(status) ? status : '';
+}
+
 /**
- * Only roster identity. Project name/status/approval, progress, reports, links, files, notes
- * and any per-student flag derived from them are Admin-only and must never be added here.
+ * Current-course workspace for the signed-in student only. Roster identity stays separate.
+ * Past courses, stored reports, files and other students are never included.
  */
 export function toPublicWorkspaceDto(student = {}) {
   return {
     id: student.id,
     fullName: student.fullName || '',
+    projectName: student.projectName || '',
+    projectNameSubmission: student.projectNameSubmission || '',
+    projectNameStatus: proposalStatus(student.projectNameStatus),
+    projectNameReviewNote: student.projectNameReviewNote || '',
+    projectTopic: student.projectTopic || '',
+    projectProblemSolution: student.projectProblemSolution || '',
+    projectPlannedFeatures: student.projectPlannedFeatures || '',
+    currentProgressPercent: Number(student.currentProgressPercent || 0),
+    currentStage: student.currentStage || '',
+    currentStatus: student.currentStatus || '',
+    projectGithubUrl: student.projectGithubUrl || '',
+    projectCanvaUrl: student.projectCanvaUrl || '',
+    projectSlidesUrl: student.projectSlidesUrl || '',
+    projectOtherUrl: student.projectOtherUrl || '',
   };
 }
 
-export const WORKSPACE_KEYS = ['id', 'fullName'];
+export const WORKSPACE_KEYS = [
+  'id',
+  'fullName',
+  'projectName',
+  'projectNameSubmission',
+  'projectNameStatus',
+  'projectNameReviewNote',
+  'projectTopic',
+  'projectProblemSolution',
+  'projectPlannedFeatures',
+  'currentProgressPercent',
+  'currentStage',
+  'currentStatus',
+  'projectGithubUrl',
+  'projectCanvaUrl',
+  'projectSlidesUrl',
+  'projectOtherUrl',
+];
 
 export function pickWorkspaceDto(payload = {}) {
   const source = payload && typeof payload === 'object' ? payload : {};

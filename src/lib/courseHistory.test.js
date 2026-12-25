@@ -115,14 +115,24 @@ describe('course windows', () => {
     expect(courseWindowContains(now, earlier, now)).toBe(false);
   });
 
-  it('does not treat a missing course boundary as every record', () => {
-    const records = [{ id: 'old' }, { id: 'new' }];
-    const manyCourses = {
+  it('keeps current-course records visible when history has no start marker', () => {
+    const records = [
+      { id: 'old', submittedAt: new Date('2026-05-01T00:00:00Z') },
+      { id: 'new', submittedAt: new Date('2026-07-01T00:00:00Z') },
+    ];
+    const ended = new Date('2026-06-01T00:00:00Z');
+    expect(filterRecordsByCourse(records, {
+      currentCourseStartedAt: null,
+      courseHistory: [{ programId: 'old', endedAt: ended }],
+    }, 'current', (item) => item.submittedAt).map((item) => item.id)).toEqual(['new']);
+    expect(filterRecordsByCourse(records, {
       currentCourseStartedAt: null,
       courseHistory: [{ programId: 'old' }, { programId: 'older' }],
-    };
-    expect(filterRecordsByCourse(records, manyCourses, 'current', (item) => item.submittedAt)).toEqual([]);
-    expect(filterRecordsByCourse(records, manyCourses, '9', (item) => item.submittedAt)).toEqual([]);
+    }, 'current', (item) => item.submittedAt)).toEqual(records);
+    expect(filterRecordsByCourse(records, {
+      currentCourseStartedAt: null,
+      courseHistory: [{ programId: 'old' }],
+    }, '9', (item) => item.submittedAt)).toEqual([]);
     expect(filterRecordsByCourse(records, { courseHistory: [] }, 'current', (item) => item.submittedAt))
       .toEqual(records);
   });

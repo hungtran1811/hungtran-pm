@@ -44,56 +44,59 @@ describe('student portal DTOs', () => {
     expect(toPublicRosterStudent('s1', 'An')).toEqual({ id: 's1', fullName: 'An' });
   });
 
-  it('returns a workspace without project, progress, report, link, file, or note data', () => {
+  it('returns the current-course workspace and drops history, reports and notes', () => {
     const dto = toPublicWorkspaceDto({
       id: 's1',
       fullName: 'An',
-      projectName: 'SiteBiMat',
+      projectName: 'SiteDaDuyet',
       projectNameStatus: 'approved',
-      projectNameSubmission: 'SiteBiMat',
-      projectTopic: 'ChuDeRieng',
+      projectNameSubmission: '',
+      projectTopic: 'ChuDe',
+      projectProblemSolution: 'Van de',
+      projectPlannedFeatures: 'Tinh nang',
       currentProgressPercent: 47,
-      currentStage: 'GiaiDoanRieng',
-      currentStatus: 'Cần hỗ trợ',
-      projectGithubUrl: 'https://github.com/secret/repo',
-      projectNameReviewNote: 'riêng',
+      currentStage: 'Xây dựng sản phẩm',
+      currentStatus: 'Đang làm',
+      projectGithubUrl: 'https://github.com/example/repo',
+      projectNameReviewNote: 'Ổn',
       currentDifficulties: 'khó',
       pastCourses: [{ programId: 'old' }],
       latestReportId: 'report-secret',
       lastReportedAt: '2026-01-01T00:00:00.000Z',
     });
-    expect(WORKSPACE_KEYS).toEqual(['id', 'fullName']);
-    expect(dto).toEqual({ id: 's1', fullName: 'An' });
+    expect(Object.keys(dto).sort()).toEqual([...WORKSPACE_KEYS].sort());
+    expect(dto).toMatchObject({
+      id: 's1',
+      fullName: 'An',
+      projectName: 'SiteDaDuyet',
+      projectNameStatus: 'approved',
+      projectTopic: 'ChuDe',
+      currentProgressPercent: 47,
+      projectGithubUrl: 'https://github.com/example/repo',
+    });
     const text = JSON.stringify(dto);
-    for (const secret of ['SiteBiMat', 'ChuDeRieng', '47', 'GiaiDoanRieng', 'Cần hỗ trợ', 'github.com', 'riêng', 'report-secret', '2026-01-01', 'approved', 'projectStep', 'canSubmit']) {
+    for (const secret of ['report-secret', '2026-01-01', 'pastCourses', 'currentDifficulties', 'latestReportId']) {
       expect(text).not.toContain(secret);
     }
-  });
-
-  it('returns the same workspace whatever the proposal state', () => {
-    const states = [
-      { projectNameStatus: 'approved', projectName: 'A' },
-      { projectNameStatus: 'pending', projectNameSubmission: 'B' },
-      { projectNameStatus: 'rejected', projectNameReviewNote: 'C' },
-      { projectName: 'Legacy app' },
-      {},
-    ];
-    const outputs = states.map((state) => JSON.stringify(toPublicWorkspaceDto({ id: 's1', fullName: 'An', ...state })));
-    expect(new Set(outputs).size).toBe(1);
   });
 
   it('keeps only allowlisted workspace keys on the client', () => {
     expect(pickWorkspaceDto({
       id: 's1',
       fullName: 'An',
-      projectStep: 'pending',
-      canSubmitProposal: true,
-      canSubmitReport: false,
-      canSubmitFiles: true,
-      projectName: 'leak',
+      projectName: 'SiteDaDuyet',
+      projectNameStatus: 'approved',
       currentProgressPercent: 90,
       latestReportId: 'r1',
-    })).toEqual({ id: 's1', fullName: 'An' });
+      pastCourses: [{ programId: 'old' }],
+      canSubmitReport: true,
+    })).toEqual({
+      id: 's1',
+      fullName: 'An',
+      projectName: 'SiteDaDuyet',
+      projectNameStatus: 'approved',
+      currentProgressPercent: 90,
+    });
     expect(pickWorkspaceDto(null)).toEqual({});
   });
 

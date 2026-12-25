@@ -18,9 +18,9 @@ const approvedStudent = {
   fullName: 'Gia Bảo',
   projectName: 'BếpGọn',
   projectNameStatus: 'approved',
+  projectTopic: 'Nấu ăn tại nhà',
   currentStage: 'Xây dựng sản phẩm',
   currentProgressPercent: 46,
-  latestReportId: 'r1',
 };
 
 let container;
@@ -62,40 +62,29 @@ async function renderHome(student) {
 }
 
 describe('StudentPhaseHome', () => {
-  it('shows the learning summary from the reference and no games tab', async () => {
+  it('shows the approved project and current progress', async () => {
     const text = await renderHome(approvedStudent);
     expect(text).toContain('Xin chào, Gia Bảo!');
-    expect(text).not.toContain('Tiếp tục học đúng buổi');
-    expect(text).not.toContain('Học một chút mỗi ngày');
-    expect(text).not.toContain('Tiến bộ qua từng dự án');
-    expect(text).not.toContain('không gian học tập');
     expect(container.querySelector('.student-hero-orbit')).not.toBeNull();
     expect(text).toContain('10/14');
-    expect(text).toContain('Tiến độ do giáo viên quản lý');
-    expect(text).not.toContain('46%');
-    expect(text).not.toContain('BếpGọn');
-    expect(text).not.toContain('Xây dựng sản phẩm');
-    expect(text).not.toContain('Báo cáo đã gửi');
+    expect(text).toContain('46%');
+    expect(text).toContain('BếpGọn');
+    expect(text).toContain('Nấu ăn tại nhà');
     expect(text).toContain('Hành trình học tập');
     expect(text).toContain('Xem tài liệu buổi hiện tại');
     expect(text).toContain('Cập nhật sản phẩm');
     expect(text).not.toContain('Trò chơi');
-    expect(text).not.toContain('Vào mini game');
   });
 
-  it('renders the same page whatever the proposal state, so nothing reveals it', async () => {
-    const variants = [
-      approvedStudent,
-      { id: 's1', fullName: 'Gia Bảo', projectNameStatus: 'pending', projectNameSubmission: 'TenCho' },
-      { id: 's1', fullName: 'Gia Bảo', projectNameStatus: 'rejected', projectNameReviewNote: 'LyDo' },
-      { id: 's1', fullName: 'Gia Bảo' },
-      { id: 's1', fullName: 'Gia Bảo', projectStep: 'approved', canSubmitReport: true },
-    ];
-    const texts = [];
-    for (const student of variants) texts.push(await renderHome(student));
-    expect(new Set(texts).size).toBe(1);
-    for (const word of ['Đã duyệt', 'Chờ duyệt', 'Chưa gửi', 'Đang làm sản phẩm', 'TenCho', 'LyDo']) {
-      expect(texts[0]).not.toContain(word);
-    }
+  it('does not show another student proposal while this student is waiting', async () => {
+    const text = await renderHome({
+      id: 's1',
+      fullName: 'Gia Bảo',
+      projectNameStatus: 'pending',
+      projectNameSubmission: 'TenCho',
+    });
+    expect(text).toContain('Xin chào, Gia Bảo!');
+    expect(text).not.toContain('BếpGọn');
+    expect(text).not.toContain('Đã duyệt');
   });
 });

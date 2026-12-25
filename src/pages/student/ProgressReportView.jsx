@@ -10,7 +10,7 @@ import { getErrorMessage } from '../../lib/firestore.js';
 import { reportTextError } from '../../lib/progressReports.js';
 import { buildStudentLessonOptions, defaultLessonKey } from '../../lib/submissionLessons.js';
 import { studentUsesProjectWorkspace } from '../../lib/studentWorkspace.js';
-import { STUDENT_REQUEST_RECEIVED } from '../../lib/studentPortalDto.js';
+import { isProjectNameApproved } from '../../lib/classFinalMode.js';
 import { ProgressReportHistory } from './ProgressReportHistory.jsx';
 import { ProjectExtrasPanel } from './ProjectExtrasPanel.jsx';
 
@@ -143,8 +143,7 @@ export function ProgressReportView({
           projectOtherUrl: links.otherUrl,
         },
       });
-      // The text stays in the form: the answer does not say whether the report was stored.
-      toast.info(STUDENT_REQUEST_RECEIVED);
+      toast.success('Đã gửi báo cáo.');
       setReceived(true);
     } catch (error) {
       toast.error(getErrorMessage(error));
@@ -155,7 +154,7 @@ export function ProgressReportView({
   };
 
   const pct = Number(form.progressPercent) || 0;
-  const canReport = studentUsesProjectWorkspace(classDoc, program);
+  const canReport = studentUsesProjectWorkspace(classDoc, program) && isProjectNameApproved(student);
   const formShellClass = embedded
     ? 'space-y-4'
     : 'card space-y-4 p-5';
@@ -199,9 +198,6 @@ export function ProgressReportView({
         </div>
       </div>
 
-      <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
-        Báo cáo chỉ được ghi nhận khi tên dự án của em đã được giáo viên duyệt. Chưa chắc thì em hỏi giáo viên.
-      </p>
 
       {hideLessonSelect ? (
         lessonOptions.length ? null : (
@@ -313,7 +309,7 @@ export function ProgressReportView({
         </Button>
         {received ? (
           <p role="status" className="mt-2 text-sm text-slate-600 dark:text-slate-300">
-            {STUDENT_REQUEST_RECEIVED}
+            Đã gửi báo cáo.
           </p>
         ) : null}
         {received && onContinueAfterSubmit ? (
@@ -329,11 +325,14 @@ export function ProgressReportView({
     </form>
   );
 
+  const reportBlocked = !studentUsesProjectWorkspace(classDoc, program)
+    ? 'Lớp chưa vào giai đoạn sản phẩm cuối khóa. Khi giáo viên mở, em gửi báo cáo tại đây.'
+    : 'Tên dự án chưa được duyệt. Khi giáo viên duyệt, em gửi báo cáo tại đây.';
   const reportContent = !canReport ? (
     <div className={embedded ? 'rounded-xl border border-amber-200 bg-amber-50/60 p-4 text-sm dark:border-amber-500/30 dark:bg-amber-500/10' : 'card p-5 text-sm'}>
       <p className="font-medium text-slate-800 dark:text-slate-100">Chưa thể báo cáo tiến độ</p>
       <p className="mt-2 text-slate-600 dark:text-slate-300">
-        Lớp chưa vào giai đoạn sản phẩm cuối khóa. Khi giáo viên mở, em gửi báo cáo tại đây.
+        {reportBlocked}
       </p>
       {onOpenGuide ? (
         <button

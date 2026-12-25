@@ -108,27 +108,16 @@ describe('ProgressReportView original pickers', () => {
     expect(stageTrigger.className).toContain('bg-warn-bg');
   });
 
-  it('renders the same form whatever the proposal state, without naming the project', async () => {
-    const variants = [
-      {},
-      { projectNameStatus: 'pending', projectNameSubmission: 'Tên bí mật', projectName: '' },
-      { projectNameStatus: 'rejected', projectNameReviewNote: 'Lý do riêng', projectName: '' },
-      { projectNameStatus: '', projectName: '' },
-    ];
-    const snapshots = [];
-    for (const extra of variants) {
-      await renderForm(extra);
-      expect(container.querySelector('form')).not.toBeNull();
-      snapshots.push(container.textContent);
-    }
-    expect(new Set(snapshots).size).toBe(1);
-    expect(snapshots[0]).toContain('Báo cáo chỉ được ghi nhận khi tên dự án của em đã được giáo viên duyệt');
-    for (const word of ['Tên bí mật', 'Lý do riêng', 'chờ duyệt', 'được duyệt', 'Chưa thể báo cáo']) {
-      expect(snapshots[0]).not.toContain(word);
-    }
+  it('opens the report form only after the project is approved', async () => {
+    await renderForm();
+    expect(container.querySelector('form')).not.toBeNull();
+    await renderForm({ projectNameStatus: 'pending', projectNameSubmission: 'Tên bí mật', projectName: '' });
+    expect(container.querySelector('form')).toBeNull();
+    expect(container.textContent).toContain('Tên dự án chưa được duyệt');
+    expect(container.textContent).not.toContain('Tên bí mật');
   });
 
-  it('answers a submission neutrally, keeps the text, and stores no device receipt', async () => {
+  it('confirms a stored report and stores no device receipt', async () => {
     await renderForm();
     const [done, next] = container.querySelectorAll('textarea');
     const type = async (area, value) => {
@@ -146,9 +135,7 @@ describe('ProgressReportView original pickers', () => {
     await type(next, '- Làm trang đăng nhập mới\n- Kiểm thử form đăng ký\n- Viết hướng dẫn');
     await submit();
     expect(submitProgressReport).toHaveBeenCalledTimes(1);
-    const text = container.textContent;
-    expect(text).toContain('Yêu cầu đã được tiếp nhận để kiểm tra');
-    for (const word of ['Đã gửi', 'đã gửi', 'Đã lưu', 'đã lưu', 'thành công']) expect(text).not.toContain(word);
+    expect(container.textContent).toContain('Đã gửi báo cáo.');
     expect(done.value).toContain('Làm trang chủ');
     expect(Object.keys(localStorage).filter((key) => key.startsWith('hungtran-receipt:'))).toEqual([]);
 

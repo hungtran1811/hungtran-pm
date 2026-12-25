@@ -47,6 +47,9 @@ const student = {
   id: 's1',
   projectName: 'Game demo',
   projectNameStatus: 'approved',
+  projectTopic: 'Giải trí',
+  projectProblemSolution: 'Bạn cùng lớp chưa có trò chơi ngắn để luyện phản xạ.',
+  projectPlannedFeatures: 'Màn chơi, tính điểm, lưu kỷ lục.',
   currentStage: 'Xây dựng sản phẩm',
   currentProgressPercent: 40,
 };
@@ -76,18 +79,24 @@ describe('FinalProjectStudentView work tab', () => {
     expect(container.textContent).toContain('Nộp file & liên kết');
   });
 
-  it('never renders project name, stage, progress, or approval state even if they reach the component', async () => {
+  it('shows the approved project content the student wrote', async () => {
     await renderView();
     const text = container.textContent;
-    expect(text).not.toContain('Game demo');
-    expect(text).not.toContain('Xây dựng sản phẩm');
-    expect(text).not.toContain('40%');
-    expect(text).not.toContain('được duyệt');
-    const approvedText = text;
+    expect(text).toContain('Game demo');
+    expect(text).toContain('Giải trí');
+    expect(text).toContain('40%');
+    const expand = [...container.querySelectorAll('button')].find((el) => el.textContent.includes('Game demo'));
+    await act(async () => {
+      expand.click();
+    });
+    expect(container.textContent).toContain('Bạn cùng lớp chưa có trò chơi ngắn để luyện phản xạ.');
+    expect(container.textContent).toContain('Màn chơi, tính điểm, lưu kỷ lục.');
+  });
+
+  it('does not show approved content before the teacher approves', async () => {
     await renderView({ id: 's1', projectNameStatus: 'pending', projectNameSubmission: 'TenCho' });
-    expect(container.textContent).toBe(approvedText);
-    await renderView({ id: 's1' });
-    expect(container.textContent).toBe(approvedText);
+    expect(container.textContent).toContain('Chưa có tên dự án được duyệt');
+    expect(container.textContent).not.toContain('Game demo');
   });
 
   it('does not hide submit behind a Nộp file tab', async () => {

@@ -28,14 +28,9 @@ vi.mock('../functions/_lib/classRoster.js', () => ({
 import { handler } from '../functions/student-workspace.js';
 
 const SECRETS = [
-  'DuAnBiMat',
-  'ChuDeRieng',
-  'GhiChuAdmin',
-  'github.com/private',
   'report-secret',
-  'Cần hỗ trợ',
-  'GiaiDoanRieng',
-  '"currentProgressPercent"',
+  'past-course-secret',
+  'KhoKhanRieng',
 ];
 
 function call(body, ip) {
@@ -63,6 +58,8 @@ beforeEach(() => {
     currentStage: 'GiaiDoanRieng',
     currentStatus: 'Cần hỗ trợ',
     latestReportId: 'report-secret',
+    pastCourses: [{ programId: 'past-course-secret' }],
+    currentDifficulties: 'KhoKhanRieng',
   };
   store.students = {
     a: { fullName: 'An', classId: 'WEB1', ...privateFields },
@@ -77,30 +74,33 @@ describe('student-workspace authorization and response allowlist', () => {
     const body = JSON.parse(res.body);
     expect(Object.keys(body)).toEqual(['student']);
     expect(Object.keys(body.student).sort()).toEqual([...WORKSPACE_KEYS].sort());
+    expect(body.student).toMatchObject({
+      id: 'a',
+      fullName: 'An',
+      projectName: 'DuAnBiMat',
+      projectNameStatus: 'approved',
+      projectTopic: 'ChuDeRieng',
+      currentProgressPercent: 73,
+    });
     for (const secret of SECRETS) expect(res.body).not.toContain(secret);
   });
 
-  it('returns no project step or capability flag, identical for every proposal state', async () => {
-    const states = {
-      ap: { projectNameStatus: 'approved', projectName: 'X1' },
-      pe: { projectNameStatus: 'pending', projectNameSubmission: 'X2' },
-      re: { projectNameStatus: 'rejected', projectNameReviewNote: 'X3' },
-      le: { projectName: 'Legacy app' },
-      no: {},
+  it('returns the signed-in student proposal state and content', async () => {
+    store.students.pe = {
+      fullName: 'Same Name',
+      classId: 'WEB1',
+      active: true,
+      projectNameStatus: 'pending',
+      projectNameSubmission: 'TenCho',
+      projectTopic: 'ChuDeCho',
     };
-    const shapes = new Set();
-    for (const [id, state] of Object.entries(states)) {
-      store.students[id] = { fullName: 'Same Name', classId: 'WEB1', active: true, ...state };
-      const res = await call({ classCode: 'WEB1', studentId: id });
-      expect(res.statusCode).toBe(200);
-      for (const word of ['projectStep', 'canSubmit', 'approved', 'pending', 'rejected', 'propose', 'X1', 'X2', 'X3', 'Legacy']) {
-        expect(res.body).not.toContain(word);
-      }
-      const { student } = JSON.parse(res.body);
-      expect(student).toEqual({ id, fullName: 'Same Name' });
-      shapes.add(JSON.stringify({ ...student, id: '' }));
-    }
-    expect(shapes.size).toBe(1);
+    const res = await call({ classCode: 'WEB1', studentId: 'pe' });
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse(res.body).student).toMatchObject({
+      projectNameStatus: 'pending',
+      projectNameSubmission: 'TenCho',
+      projectTopic: 'ChuDeCho',
+    });
   });
 
   it('denies a studentId from another class (IDOR)', async () => {
@@ -115,11 +115,15 @@ describe('student-workspace authorization and response allowlist', () => {
       [{ classCode: 'WEB1' }, 403],
       [{ classCode: 'WEB1', studentId: 'nope' }, 403],
       [{ classCode: 'NOPE', studentId: 'a' }, 404],
-      [{ classCode: 'WEB1', studentId: 'a', role: 'admin', fields: ['projectName'] }, 200],
+      [{ classCode: 'WEB1', studentId: 'a', role: 'admin', fields: ['latestReportId'] }, 200],
     ];
     for (const [body, status] of cases) {
       const res = await call(body);
       expect(res.statusCode, JSON.stringify(body)).toBe(status);
+      if (status !== 200) {
+        expect(res.body).not.toContain('DuAnBiMat');
+        expect(res.body).not.toContain('ChuDeRieng');
+      }
       for (const secret of SECRETS) expect(res.body).not.toContain(secret);
     }
   });

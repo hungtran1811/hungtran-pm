@@ -409,7 +409,7 @@ const ZIP_STEPS = [
   },
   {
     title: 'Nộp file ZIP trên cổng học sinh',
-    body: 'Vào Nộp bài hoặc tab Báo cáo & nộp, chọn đúng buổi, chọn file ZIP vừa đặt tên. File nhỏ rời (ví dụ .py, .html, .css) có thể nộp tối đa 3 file trong một lần.',
+    body: 'Vào Nộp bài hoặc tab Báo cáo & nộp, chọn đúng buổi, chọn file ZIP vừa đặt tên. File nhỏ rời (ví dụ .py, .html, .css, .sb3, .ui) có thể nộp tối đa 3 file trong một lần.',
   },
 ];
 

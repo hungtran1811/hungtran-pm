@@ -29,6 +29,11 @@ describe('validateSubmissionFile', () => {
     ).toBe(true);
   });
 
+  it('accepts Scratch .sb3 and Qt .ui project files', () => {
+    expect(validateSubmissionFile({ fileName: 'game.sb3', fileSize: 4096, mimeType: '' }).ok).toBe(true);
+    expect(validateSubmissionFile({ fileName: 'man-hinh.ui', fileSize: 2048, mimeType: 'application/octet-stream' }).ok).toBe(true);
+  });
+
   it('rejects blocked and unknown extensions', () => {
     expect(validateSubmissionFile({ fileName: 'setup.exe', fileSize: 10 }).ok).toBe(false);
     expect(validateSubmissionFile({ fileName: 'notes.docx', fileSize: 10 }).ok).toBe(false);

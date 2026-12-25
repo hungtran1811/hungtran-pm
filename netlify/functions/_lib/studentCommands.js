@@ -74,11 +74,9 @@ export function buildProgressReportWrite({ student, classData, form, existing })
     source: 'student-form',
     submittedDateKey: dateKey(),
   };
-  // Only students with an approved project name store reports. Everyone else gets the same
-  // answer and nothing is written, so the response does not reveal the approval state.
-  if (!isProjectNameApproved(student)) return { ok: true, skip: true, report };
-  // A reused operation keeps the first write whatever its content; a 409 on different content
-  // would reveal which students can store reports.
+  if (!isProjectNameApproved(student)) {
+    return { ok: false, status: 403, error: 'Tên dự án chưa được duyệt.', code: 'PROPOSAL_NOT_APPROVED' };
+  }
   if (existing) return { ok: true, replay: true, report };
   const stalled = progressPercent <= Number(student.currentProgressPercent || 0)
     ? Number(student.progressStalledCount || 0) + 1
@@ -89,6 +87,9 @@ export function buildProgressReportWrite({ student, classData, form, existing })
 export function buildProposalWrite(student, classData, form) {
   if (classData.status !== 'active' || classData.hidden === true || classData.finalMode === 'exam') {
     return { ok: false, status: 403, error: 'Lớp này không nhận đề xuất dự án.' };
+  }
+  if (classData.curriculumPhase !== 'final') {
+    return { ok: false, status: 403, error: 'Lớp chưa vào giai đoạn làm sản phẩm.' };
   }
   const projectName = String(form.projectName || '').trim();
   const topic = String(form.projectTopic || '').trim();
@@ -103,12 +104,13 @@ export function buildProposalWrite(student, classData, form) {
   if (problem.length < 10 || problem.length > 800 || features.length < 10 || features.length > 800) {
     return { ok: false, status: 400, error: 'Phần mô tả cần từ 10 đến 800 ký tự.' };
   }
-  // Only a first or rejected proposal is stored. Pending, approved and legacy names are kept.
-  // Callers get the same response either way so the portal cannot learn the proposal state.
   const status = student.projectNameStatus || '';
   const canPropose = status === 'rejected'
     || (!status && !isLegacyUnapprovedProject(student) && !String(student.projectNameSubmission || '').trim());
-  if (!canPropose) return { ok: true, patch: null };
+  if (!canPropose) {
+    if (status === 'approved') return { ok: false, status: 409, error: 'Dự án đã được duyệt.' };
+    return { ok: false, status: 409, error: 'Đề xuất đang chờ giáo viên duyệt.' };
+  }
   return {
     ok: true,
     patch: {

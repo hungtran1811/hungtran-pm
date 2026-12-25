@@ -17,6 +17,20 @@ export function courseWindowContains(date, start, end) {
   return time >= startMs && time < endMs;
 }
 
+function latestHistoryEnd(history) {
+  let latest = null;
+  let latestMs = null;
+  for (const entry of history) {
+    const ms = timeOf(entry?.endedAt);
+    if (ms == null) continue;
+    if (latestMs == null || ms > latestMs) {
+      latestMs = ms;
+      latest = entry.endedAt;
+    }
+  }
+  return latest;
+}
+
 export function classifyCourseScope(classDoc, courseKey) {
   const history = Array.isArray(classDoc?.courseHistory) ? classDoc.courseHistory : [];
   if (!courseKey || courseKey === 'all') {
@@ -26,16 +40,26 @@ export function classifyCourseScope(classDoc, courseKey) {
     if (!history.length) {
       return { status: 'current', reliable: true, reason: 'single-course' };
     }
-    if (!classDoc?.currentCourseStartedAt) {
-      return { status: 'unknown', reliable: false, reason: 'missing-current-start' };
+    if (classDoc?.currentCourseStartedAt) {
+      return {
+        status: 'current',
+        reliable: true,
+        reason: 'window',
+        start: classDoc.currentCourseStartedAt,
+        end: null,
+      };
     }
-    return {
-      status: 'current',
-      reliable: true,
-      reason: 'window',
-      start: classDoc.currentCourseStartedAt,
-      end: null,
-    };
+    const historyEnd = latestHistoryEnd(history);
+    if (historyEnd) {
+      return {
+        status: 'current',
+        reliable: true,
+        reason: 'history-end',
+        start: historyEnd,
+        end: null,
+      };
+    }
+    return { status: 'current', reliable: false, reason: 'missing-current-start', start: null, end: null };
   }
   const index = Number(courseKey);
   if (!Number.isInteger(index) || index < 0 || index >= history.length) {
@@ -59,7 +83,7 @@ export function filterRecordsByCourse(records, classDoc, courseKey, getDate) {
   const scope = classifyCourseScope(classDoc, courseKey);
   if (scope.status === 'all') return records;
   if (scope.status === 'unknown') return [];
-  if (scope.reason === 'single-course') return records;
+  if (scope.reason === 'single-course' || (scope.status === 'current' && scope.start == null)) return records;
   return records.filter((item) => courseWindowContains(getDate(item), scope.start, scope.end));
 }
 

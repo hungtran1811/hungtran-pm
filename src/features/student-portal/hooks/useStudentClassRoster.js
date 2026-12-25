@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { subscribeCurriculumProgram } from '../../../services/curriculum.service.js';
 import { getErrorMessage } from '../../../lib/firestore.js';
-import { fetchClassContext, fetchClassRoster, resolveClassCode } from '../../../services/studentGate.service.js';
+import { fetchClassContext, fetchClassRoster, fetchStudentWorkspace, resolveClassCode } from '../../../services/studentGate.service.js';
+import { pickWorkspaceDto } from '../../../lib/studentPortalDto.js';
 import { useToast } from '../../../ui/components/Toast.jsx';
 
 export function studentStorageKey(classCode) {
@@ -26,8 +27,12 @@ export function useStudentClassRoster({ classCode, navigate }) {
     }
   });
   const [selectedStudent, setSelectedStudent] = useState(null);
+  const [workspaceStatus, setWorkspaceStatus] = useState('idle');
+  const [workspaceError, setWorkspaceError] = useState('');
+  const [workspaceRetry, setWorkspaceRetry] = useState(0);
   const locationSearchRef = useRef('');
   const requestEpoch = useRef(0);
+  const workspaceEpoch = useRef(0);
   const toastRef = useRef(toast);
   toastRef.current = toast;
 
@@ -123,21 +128,54 @@ export function useStudentClassRoster({ classCode, navigate }) {
   useEffect(() => {
     if (!selectedStudentId) {
       setSelectedStudent(null);
-      return;
+      setWorkspaceStatus('idle');
+      setWorkspaceError('');
+      return undefined;
     }
     const saved = students.find((student) => student.id === selectedStudentId);
-    if (saved) {
-      setSelectedStudent({ ...saved, classCode: classDoc?.classCode || classCode });
-    } else if (!rosterLoading && !rosterError) {
-      setSelectedStudentId(null);
-      setSelectedStudent(null);
-      try {
-        localStorage.removeItem(studentStorageKey(classCode));
-      } catch {
-        // ignore storage failures
+    if (!saved) {
+      if (!rosterLoading && !rosterError) {
+        setSelectedStudentId(null);
+        setSelectedStudent(null);
+        try {
+          localStorage.removeItem(studentStorageKey(classCode));
+        } catch {
+          // ignore storage failures
+        }
       }
+      return undefined;
     }
-  }, [students, selectedStudentId, rosterLoading, rosterError, classDoc?.classCode, classCode]);
+
+    const canonicalCode = classDoc?.classCode || classCode;
+    const epoch = workspaceEpoch.current + 1;
+    workspaceEpoch.current = epoch;
+    let cancelled = false;
+    setSelectedStudent({ ...saved, classCode: canonicalCode });
+    setWorkspaceStatus('loading');
+    setWorkspaceError('');
+
+    fetchStudentWorkspace(canonicalCode, saved.id)
+      .then((payload) => {
+        if (cancelled || workspaceEpoch.current !== epoch) return;
+        const workspace = pickWorkspaceDto(payload?.student || {});
+        if (workspace.id && workspace.id !== saved.id) {
+          setWorkspaceStatus('error');
+          setWorkspaceError('Phản hồi không khớp học sinh.');
+          return;
+        }
+        setSelectedStudent({ ...saved, ...workspace, id: saved.id, fullName: workspace.fullName || saved.fullName, classCode: canonicalCode });
+        setWorkspaceStatus('ready');
+      })
+      .catch((workspaceFailure) => {
+        if (cancelled || workspaceEpoch.current !== epoch) return;
+        setWorkspaceStatus('error');
+        setWorkspaceError(workspaceFailure.message || 'Không tải được thông tin học tập.');
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [students, selectedStudentId, rosterLoading, rosterError, classDoc?.classCode, classCode, workspaceRetry]);
 
   return {
     loading,
@@ -153,5 +191,8 @@ export function useStudentClassRoster({ classCode, navigate }) {
     selectedStudent,
     setSelectedStudent,
     setLocationSearch,
+    workspaceReady: workspaceStatus === 'ready',
+    workspaceError,
+    refreshWorkspace: () => setWorkspaceRetry((attempt) => attempt + 1),
   };
 }
