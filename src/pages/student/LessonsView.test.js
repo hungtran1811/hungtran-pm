@@ -83,6 +83,47 @@ function renderLessonsView(props = {}) {
 }
 
 describe('LessonsView reading workspace', () => {
+  it('shows only the taught sessions when reviewing a past course', async () => {
+    await renderLessonsView({
+      classDoc: { classCode: 'WEB-TEST', curriculumCurrentSession: 1 },
+      program: {
+        ...program,
+        totalSessionCount: 4,
+        lessons: [
+          ...program.lessons,
+          {
+            id: 'lesson-3',
+            sessionNumber: 3,
+            title: 'Buổi 3',
+            content: '<section class="lesson-section"><h2>Buổi ba</h2></section>',
+            contentFormat: 'html',
+            presentationPreset: 'hungtran-v1',
+          },
+          {
+            id: 'lesson-4',
+            sessionNumber: 4,
+            title: 'Buổi 4',
+            content: '<section class="lesson-section"><h2>Buổi bốn</h2></section>',
+            contentFormat: 'html',
+            presentationPreset: 'hungtran-v1',
+          },
+        ],
+      },
+      readOnly: true,
+      maxSession: 2,
+      autoOpenResume: true,
+      hideLessonList: true,
+      showBack: false,
+      initialLessonIndex: 0,
+    });
+
+    expect(container.querySelector('button[aria-label="Buổi 1: HTML cơ bản"]')).not.toBeNull();
+    expect(container.querySelector('button[aria-label="Buổi 2: CSS cơ bản"]')).not.toBeNull();
+    expect(container.querySelector('button[aria-label="Buổi 3: Buổi 3"]')).toBeNull();
+    expect(container.querySelector('button[aria-label="Buổi 3 chưa mở"]')).toBeNull();
+    expect(container.querySelector('button[aria-label="Buổi 4 chưa mở"]')).toBeNull();
+  });
+
   it('keeps sessions after the current one locked', async () => {
     await renderLessonsView({
       classDoc: { classCode: 'WEB-TEST', curriculumCurrentSession: 2 },

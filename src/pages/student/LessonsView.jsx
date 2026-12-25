@@ -200,8 +200,8 @@ export function LessonsView({
   }, [program, classDoc, readOnly, maxSession]);
 
   const lockedSessions = useMemo(
-    () => lockedSessionNumbers(classDoc, program),
-    [classDoc, program],
+    () => (readOnly ? [] : lockedSessionNumbers(classDoc, program)),
+    [classDoc, program, readOnly],
   );
 
   useLayoutEffect(() => {
