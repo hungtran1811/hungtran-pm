@@ -76,6 +76,36 @@ describe('StudentPhaseHome', () => {
     expect(text).not.toContain('Trò chơi');
   });
 
+  it('does not flash 0% progress while workspace data is still loading', async () => {
+    const context = {
+      classCode: 'WEB1',
+      classDoc,
+      program,
+      student: { id: 's1', fullName: 'Gia Bảo' },
+      workspaceReady: false,
+    };
+    await act(async () => {
+      root.render(
+        createElement(
+          MemoryRouter,
+          { initialEntries: ['/c/WEB1'] },
+          createElement(
+            Routes,
+            null,
+            createElement(
+              Route,
+              { path: '/c/WEB1', element: createElement(Outlet, { context }) },
+              createElement(Route, { index: true, element: createElement(StudentPhaseHome) }),
+            ),
+          ),
+        ),
+      );
+    });
+    expect(container.textContent).toContain('Xin chào, Gia Bảo!');
+    expect(container.textContent).not.toContain('0%');
+    expect(container.textContent).not.toContain('46%');
+  });
+
   it('does not show another student proposal while this student is waiting', async () => {
     const text = await renderHome({
       id: 's1',

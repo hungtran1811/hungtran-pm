@@ -20,6 +20,16 @@ describe('validateLessonResourceFile', () => {
     ).toBe(true);
   });
 
+  it('accepts a CSV dataset for data lessons', () => {
+    expect(
+      validateLessonResourceFile({
+        fileName: 'sales.csv',
+        fileSize: 2048,
+        mimeType: 'text/csv',
+      }).ok,
+    ).toBe(true);
+  });
+
   it('rejects exe and oversized files', () => {
     expect(validateLessonResourceFile({ fileName: 'a.exe', fileSize: 10 }).ok).toBe(false);
     expect(

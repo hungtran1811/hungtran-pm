@@ -3,10 +3,55 @@ import { subscribeCurriculumProgram } from '../../../services/curriculum.service
 import { getErrorMessage } from '../../../lib/firestore.js';
 import { fetchClassContext, fetchClassRoster, fetchStudentWorkspace, resolveClassCode } from '../../../services/studentGate.service.js';
 import { pickWorkspaceDto } from '../../../lib/studentPortalDto.js';
+import { createMemoryCache } from '../../../lib/memoryCache.js';
 import { useToast } from '../../../ui/components/Toast.jsx';
+
+const workspaceCache = createMemoryCache({ max: 16, ttlMs: 60_000 });
+const workspaceInflight = new Map();
+
+function workspaceCacheKey(classCode, studentId) {
+  return `${classCode}|${studentId}`;
+}
+
+function readCachedWorkspace(classCode, studentId) {
+  return workspaceCache.get(workspaceCacheKey(classCode, studentId)) || null;
+}
+
+function writeCachedWorkspace(classCode, studentId, workspace) {
+  workspaceCache.set(workspaceCacheKey(classCode, studentId), workspace);
+}
+
+async function loadStudentWorkspace(classCode, studentId, { force = false } = {}) {
+  const key = workspaceCacheKey(classCode, studentId);
+  if (!force) {
+    const cached = workspaceCache.get(key);
+    if (cached) return cached;
+    const pending = workspaceInflight.get(key);
+    if (pending) return pending;
+  }
+  const pending = fetchStudentWorkspace(classCode, studentId)
+    .then((payload) => {
+      const workspace = pickWorkspaceDto(payload?.student || {});
+      writeCachedWorkspace(classCode, studentId, workspace);
+      return workspace;
+    })
+    .finally(() => {
+      if (workspaceInflight.get(key) === pending) workspaceInflight.delete(key);
+    });
+  workspaceInflight.set(key, pending);
+  return pending;
+}
 
 export function studentStorageKey(classCode) {
   return `student:${classCode}`;
+}
+
+function readStoredStudentId(classCode) {
+  try {
+    return localStorage.getItem(studentStorageKey(classCode)) || null;
+  } catch {
+    return null;
+  }
 }
 
 export function useStudentClassRoster({ classCode, navigate }) {
@@ -15,17 +60,12 @@ export function useStudentClassRoster({ classCode, navigate }) {
   const [classDoc, setClassDoc] = useState(null);
   const [students, setStudents] = useState([]);
   const [rosterLoading, setRosterLoading] = useState(false);
+  const [rosterReady, setRosterReady] = useState(false);
   const [rosterError, setRosterError] = useState('');
   const [rosterRetry, setRosterRetry] = useState(0);
   const [program, setProgram] = useState(null);
   const [error, setError] = useState('');
-  const [selectedStudentId, setSelectedStudentId] = useState(() => {
-    try {
-      return localStorage.getItem(studentStorageKey(classCode)) || null;
-    } catch {
-      return null;
-    }
-  });
+  const [selectedStudentId, setSelectedStudentId] = useState(() => readStoredStudentId(classCode));
   const [selectedStudent, setSelectedStudent] = useState(null);
   const [workspaceStatus, setWorkspaceStatus] = useState('idle');
   const [workspaceError, setWorkspaceError] = useState('');
@@ -41,6 +81,10 @@ export function useStudentClassRoster({ classCode, navigate }) {
   };
 
   useEffect(() => {
+    setSelectedStudentId(readStoredStudentId(classCode));
+  }, [classCode]);
+
+  useEffect(() => {
     if (!classCode) return undefined;
     const epoch = requestEpoch.current + 1;
     requestEpoch.current = epoch;
@@ -52,6 +96,7 @@ export function useStudentClassRoster({ classCode, navigate }) {
     setSelectedStudent(null);
     setRosterError('');
     setRosterLoading(true);
+    setRosterReady(false);
     setClassDoc(null);
 
     let rosterCode = classCode;
@@ -63,6 +108,7 @@ export function useStudentClassRoster({ classCode, navigate }) {
           setStudents(Array.isArray(payload.students) ? payload.students : []);
           setRosterError('');
           setRosterLoading(false);
+          setRosterReady(true);
         })
         .catch((rosterFailure) => {
           if (!isCurrent() || rosterCode !== canonicalCode) return;
@@ -147,7 +193,7 @@ export function useStudentClassRoster({ classCode, navigate }) {
     }
     const saved = students.find((student) => student.id === selectedStudentId);
     if (!saved) {
-      if (!rosterLoading && !rosterError) {
+      if (rosterReady && !rosterLoading && !rosterError) {
         setSelectedStudentId(null);
         setSelectedStudent(null);
         try {
@@ -163,14 +209,14 @@ export function useStudentClassRoster({ classCode, navigate }) {
     const epoch = workspaceEpoch.current + 1;
     workspaceEpoch.current = epoch;
     let cancelled = false;
-    setSelectedStudent({ ...saved, classCode: canonicalCode });
-    setWorkspaceStatus('loading');
+    const cached = workspaceRetry === 0 ? readCachedWorkspace(canonicalCode, saved.id) : null;
+    setSelectedStudent({ ...saved, ...(cached || {}), id: saved.id, fullName: cached?.fullName || saved.fullName, classCode: canonicalCode });
+    setWorkspaceStatus(cached ? 'ready' : 'loading');
     setWorkspaceError('');
 
-    fetchStudentWorkspace(canonicalCode, saved.id)
-      .then((payload) => {
+    loadStudentWorkspace(canonicalCode, saved.id, { force: workspaceRetry > 0 })
+      .then((workspace) => {
         if (cancelled || workspaceEpoch.current !== epoch) return;
-        const workspace = pickWorkspaceDto(payload?.student || {});
         if (workspace.id && workspace.id !== saved.id) {
           setWorkspaceStatus('error');
           setWorkspaceError('Phản hồi không khớp học sinh.');
@@ -181,6 +227,7 @@ export function useStudentClassRoster({ classCode, navigate }) {
       })
       .catch((workspaceFailure) => {
         if (cancelled || workspaceEpoch.current !== epoch) return;
+        if (cached) return;
         setWorkspaceStatus('error');
         setWorkspaceError(workspaceFailure.message || 'Không tải được thông tin học tập.');
       });
@@ -188,13 +235,14 @@ export function useStudentClassRoster({ classCode, navigate }) {
     return () => {
       cancelled = true;
     };
-  }, [students, selectedStudentId, rosterLoading, rosterError, classDoc?.classCode, classCode, workspaceRetry]);
+  }, [students, selectedStudentId, rosterLoading, rosterReady, rosterError, classDoc?.classCode, classCode, workspaceRetry]);
 
   return {
     loading,
     classDoc,
     students,
     rosterLoading,
+    rosterReady,
     rosterError,
     setRosterRetry,
     program,

@@ -1,11 +1,17 @@
 import { verifyFirebaseIdToken } from '../../../src/lib/firebaseIdToken.js';
-import { getAuth as getAdminAuth } from 'firebase-admin/auth';
 import { getAdminDb, getFirebaseProjectId } from './firebaseAdmin.js';
 import { logFunctionError } from './functionLog.js';
 
 function bearerToken(event) {
   const header = event?.headers?.authorization || event?.headers?.Authorization || '';
   return header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+}
+
+async function verifyEmulatorIdToken(token) {
+  // Load firebase-admin/auth only on the emulator. A static import pulls jwks-rsa,
+  // which require()s ESM-only jose and crashes Netlify Functions at cold start.
+  const { getAuth } = await import('firebase-admin/auth');
+  return getAuth().verifyIdToken(token);
 }
 
 const adminCache = new Map();
@@ -23,7 +29,7 @@ export async function requireAdmin(event) {
   try {
     const db = getAdminDb();
     const claims = process.env.FIREBASE_AUTH_EMULATOR_HOST
-      ? await getAdminAuth().verifyIdToken(token)
+      ? await verifyEmulatorIdToken(token)
       : await verifyFirebaseIdToken(token, getFirebaseProjectId());
     if (!claims) {
       return { ok: false, status: 401, error: 'Phiên đăng nhập không hợp lệ. Hãy đăng xuất rồi đăng nhập lại.' };

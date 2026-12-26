@@ -128,6 +128,7 @@ export function StudentPortalPage() {
     classDoc,
     students,
     rosterLoading,
+    rosterReady,
     rosterError,
     setRosterRetry,
     program,
@@ -135,6 +136,7 @@ export function StudentPortalPage() {
     setSelectedStudentId,
     selectedStudent,
     setSelectedStudent,
+    selectedStudentId,
     workspaceReady,
     workspaceError,
     refreshWorkspace,
@@ -237,6 +239,9 @@ export function StudentPortalPage() {
   }
 
   if (!selectedStudent) {
+    if (selectedStudentId && !rosterReady && !rosterError) {
+      return <FullPageLoader label="Đang khôi phục học sinh..." />;
+    }
     return (
       <StudentShell subtitle={classDoc.className || classDoc.classCode}>
         <StudentPicker
@@ -352,17 +357,19 @@ export function StudentPortalPage() {
 }
 
 export function StudentPhaseHome() {
-  const { classCode, classDoc, program, student } = useOutletContext();
+  const { classCode, classDoc, program, student, workspaceReady = true } = useOutletContext();
   const total = Number(program?.totalSessionCount || 0);
   const current = Number(classDoc?.curriculumCurrentSession || 0);
   const projectWorkspace = studentUsesProjectWorkspace(classDoc, program);
   const continueTo = projectWorkspace ? studentLessonsPath(classCode) : studentLearnPath(classCode);
   const projectTo = projectWorkspace ? studentProjectPath(classCode) : studentSubmitPath(classCode);
   const sessionLabel = total > 0 ? `${current}/${total}` : String(current || '—');
-  const approvedName = isProjectNameApproved(student) ? projectNameDisplay(student) : '';
-  const progressLabel = Number.isFinite(Number(student?.currentProgressPercent))
-    ? `${Number(student.currentProgressPercent) || 0}%`
-    : '—';
+  const approvedName = workspaceReady && isProjectNameApproved(student) ? projectNameDisplay(student) : '';
+  const progressLabel = !workspaceReady
+    ? '—'
+    : Number.isFinite(Number(student?.currentProgressPercent))
+      ? `${Number(student.currentProgressPercent) || 0}%`
+      : '—';
   const sessions = classRoadmapSessions(classDoc, program);
   const historyOnly = classDoc?.status === 'completed' || classDoc?.status === 'archived';
   const tasks = [
@@ -670,9 +677,9 @@ export function StudentProjectRoute() {
     return (
       <EmptyState
         icon={<FolderKanban className="h-7 w-7" />}
-        title="Chưa tải được thông tin dự án"
-        description={workspaceError || 'Đang tải thông tin dự án...'}
-        action={refreshWorkspace ? <Button onClick={refreshWorkspace}>Thử lại</Button> : null}
+        title={workspaceError ? 'Chưa tải được thông tin dự án' : 'Đang tải thông tin dự án'}
+        description={workspaceError || 'Đang lấy tiến độ và thông tin sản phẩm đã lưu.'}
+        action={workspaceError && refreshWorkspace ? <Button onClick={refreshWorkspace}>Thử lại</Button> : null}
       />
     );
   }

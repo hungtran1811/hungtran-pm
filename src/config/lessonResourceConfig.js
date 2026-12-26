@@ -5,7 +5,7 @@ export const MAX_LESSON_RESOURCE_SIZE = MAX_LESSON_RESOURCE_SIZE_MB * 1024 * 102
 export const MAX_LESSON_RESOURCES = 5;
 export const MATERIAL_UPLOAD_SESSION_TTL_MS = 30 * 60 * 1000;
 
-export const LESSON_RESOURCE_EXTENSIONS = ['.zip', '.py', '.html', '.pdf', '.txt'];
+export const LESSON_RESOURCE_EXTENSIONS = ['.zip', '.py', '.html', '.pdf', '.txt', '.csv'];
 
 export const LESSON_RESOURCE_BLOCKED_EXTENSIONS = [
   '.exe',

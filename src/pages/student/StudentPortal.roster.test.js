@@ -229,6 +229,31 @@ describe('StudentPortal roster', () => {
     expect(container.textContent).not.toContain('Không tải được danh sách học sinh');
   });
 
+  it('restores the saved student without asking to pick a name again', async () => {
+    localStorage.setItem('student:WEB1', 's1');
+    gate.fetchStudentWorkspace.mockResolvedValue({
+      student: { id: 's1', fullName: 'An Minh', currentProgressPercent: 46, currentStage: 'Lập trình', currentStatus: 'Đang làm' },
+    });
+    await renderPortal();
+    await resolveNext('class', { class: classDoc('WEB1') });
+    expect(container.textContent).toContain('Đang khôi phục học sinh');
+    expect(container.textContent).not.toContain('Chọn tên của bạn');
+    await resolveNext('roster', { students: [student('s1', 'An Minh')] });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(container.textContent).toContain('Xin chào, An Minh!');
+    expect(localStorage.getItem('student:WEB1')).toBe('s1');
+  });
+
+  it('does not clear a saved student while the roster is still loading', async () => {
+    localStorage.setItem('student:WEB1', 's1');
+    await renderPortal();
+    await resolveNext('class', { class: classDoc('WEB1') });
+    expect(localStorage.getItem('student:WEB1')).toBe('s1');
+    expect(container.textContent).not.toContain('Chọn tên của bạn');
+  });
+
   it('picks a name, switches student, and still lists the class after leaving', async () => {
     await renderPortal();
     await resolveNext('class', { class: classDoc('WEB1') });
