@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createFakeFirestore, postEvent } from './_lib/fakeFirestore.testutil.js';
+import { createFakeFirestore, postEvent } from '../functions/_lib/fakeFirestore.testutil.js';
 
 let db;
-vi.mock('./_lib/firebaseAdmin.js', () => ({ getAdminDb: () => db }));
+vi.mock('../functions/_lib/firebaseAdmin.js', () => ({ getAdminDb: () => db }));
 
-const { handler } = await import('./student-action.js');
-const { resetRateLimits } = await import('./_lib/rateLimit.js');
-const { clearProgramLessonCache } = await import('./_lib/studentCommands.js');
+const { handler } = await import('../functions/student-action.js');
+const { resetRateLimits } = await import('../functions/_lib/rateLimit.js');
+const { clearProgramLessonCache } = await import('../functions/_lib/studentCommands.js');
 
 function seed() {
   return {

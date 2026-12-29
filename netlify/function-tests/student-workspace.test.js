@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createFakeFirestore, postEvent } from './_lib/fakeFirestore.testutil.js';
+import { createFakeFirestore, postEvent } from '../functions/_lib/fakeFirestore.testutil.js';
 import { WORKSPACE_KEYS, publicClassDtoKeys } from '../../src/lib/studentPortalDto.js';
 
 let db;
-vi.mock('./_lib/firebaseAdmin.js', () => ({ getAdminDb: () => db }));
+vi.mock('../functions/_lib/firebaseAdmin.js', () => ({ getAdminDb: () => db }));
 
-const { handler } = await import('./student-workspace.js');
-const { resetRateLimits } = await import('./_lib/rateLimit.js');
+const { handler } = await import('../functions/student-workspace.js');
+const { resetRateLimits } = await import('../functions/_lib/rateLimit.js');
 
 beforeEach(() => {
   resetRateLimits();
