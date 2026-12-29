@@ -22,6 +22,7 @@ import {
   retireLessonHtmlFileIds,
 } from '../lib/lessonHtmlDrive.js';
 import { normalizeLessonResources } from '../lib/lessonResources.js';
+import { programDocIdCandidates } from '../lib/programIds.js';
 import { normalizeLesson, toCurriculumProgramModel } from '../models/index.js';
 import {
   deleteLessonHtmlFile,
@@ -30,48 +31,9 @@ import {
 } from './lessonHtmlDrive.service.js';
 
 export { LESSON_DOCUMENT_MAX_BYTES, lessonDocumentSizeBytes } from '../lib/curriculumSize.js';
+export { PROGRAM_ID_ALIASES, programDocIdCandidates, resolveProgramId } from '../lib/programIds.js';
 
 const programsRef = collection(db, 'curriculumPrograms');
-
-/**
- * Map ID cũ → ID chuẩn (dùng cho quiz bank keys khi ghi).
- * Bài giảng luôn ghi theo document ID thực trên Firestore (getProgramDocId).
- */
-export const PROGRAM_ID_ALIASES = {
-  'python-app-basic': 'python-basic',
-  'python-app-advanced': 'python-advanced',
-};
-
-export function resolveProgramId(programId) {
-  if (!programId) return programId;
-  return PROGRAM_ID_ALIASES[programId] ?? programId;
-}
-
-/** Các curriculumPrograms/{id} cần thử khi đọc (ưu tiên id gốc trước). */
-export function programDocIdCandidates(programId) {
-  if (!programId) return [];
-  const ids = [];
-  const seen = new Set();
-  const add = (id) => {
-    if (!id || seen.has(id)) return;
-    seen.add(id);
-    ids.push(id);
-  };
-
-  add(programId);
-  add(resolveProgramId(programId));
-  for (const [legacy, canonical] of Object.entries(PROGRAM_ID_ALIASES)) {
-    if (
-      legacy === programId ||
-      canonical === programId ||
-      canonical === resolveProgramId(programId)
-    ) {
-      add(legacy);
-      add(canonical);
-    }
-  }
-  return ids;
-}
 
 function lessonsCollection(programDocId) {
   return collection(db, 'curriculumPrograms', programDocId, 'lessons');

@@ -13,11 +13,9 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
-import { planReportRestore, resolveDifficulties } from '../lib/progressReports.js';
+import { planReportRestore } from '../lib/progressReports.js';
 import { appDb } from '../config/activeFirestore.js';
 import { toReportModel } from '../models/index.js';
-import { dateKey } from '../lib/firestore.js';
-import { validateProjectLinks } from '../lib/projectLinks.js';
 import { postStudentAction } from '../services/studentGate.service.js';
 import { rememberReceipt } from '../lib/studentDeviceReceipts.js';
 
@@ -125,10 +123,29 @@ export async function listReportsByStudent(studentId, max = 50) {
   return snapshot.docs.map(toReportModel);
 }
 
-// Submits a final-product progress report. Mirrors firestore.rules: the report
-// document and the student snapshot update MUST happen in one atomic batch so
-// `getAfter` cross-checks pass (latestReportId -> the report being created).
+// Submits a final-product progress report through student-action. The server
+// writes the report and the student snapshot in one transaction.
 const progressReportInFlight = new Set();
+const pendingReportOperations = new Map();
+
+function newOperationId() {
+  const raw = globalThis.crypto?.randomUUID?.()
+    || `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+  return raw.replace(/[^A-Za-z0-9_-]/g, '');
+}
+
+/** Same draft keeps the same id, so a retry after a lost response cannot create a second report. */
+export function reportOperationId(scopeKey, fingerprint) {
+  const pending = pendingReportOperations.get(scopeKey);
+  if (pending && pending.fingerprint === fingerprint) return pending.operationId;
+  const operationId = newOperationId();
+  pendingReportOperations.set(scopeKey, { fingerprint, operationId });
+  return operationId;
+}
+
+export function forgetReportOperation(scopeKey) {
+  pendingReportOperations.delete(scopeKey);
+}
 
 export async function submitProgressReport({ student, classDoc, form }) {
   if (!student?.id) throw new Error('Thiếu học sinh.');
@@ -144,29 +161,45 @@ export async function submitProgressReport({ student, classDoc, form }) {
 }
 
 async function writeProgressReport({ student, classDoc, form }) {
-  const operationId = form.operationId || globalThis.crypto?.randomUUID?.() || `op${Date.now()}`;
-  const result = await postStudentAction({
-    action: 'submit-report',
-    operationId,
-    classCode: classDoc.classCode,
-    studentId: student.id,
-    studentName: student.fullName,
-    form: {
-      lessonKey: form.lessonKey,
-      progressPercent: Number(form.progressPercent),
-      stage: form.stage,
-      status: form.status,
-      doneToday: form.doneToday,
-      nextGoal: form.nextGoal,
-      difficulties: form.difficulties,
-      github: form.projectGithubUrl,
-      canva: form.projectCanvaUrl,
-      slides: form.projectSlidesUrl,
-      other: form.projectOtherUrl,
-    },
-  });
-  if (result.receipt) rememberReceipt(classDoc.classCode, student.id, result.receipt);
-  return result.receipt?.lessonKey || form.lessonKey;
+  const payload = {
+    lessonKey: form.lessonKey,
+    progressPercent: Number(form.progressPercent),
+    stage: form.stage,
+    status: form.status,
+    doneToday: form.doneToday,
+    nextGoal: form.nextGoal,
+    difficulties: form.difficulties,
+    github: form.projectGithubUrl,
+    canva: form.projectCanvaUrl,
+    slides: form.projectSlidesUrl,
+    other: form.projectOtherUrl,
+  };
+  const scopeKey = `${classDoc.classCode}:${student.id}`;
+  const operationId = reportOperationId(scopeKey, JSON.stringify(payload));
+  let result;
+  try {
+    result = await postStudentAction({
+      action: 'submit-report',
+      operationId,
+      classCode: classDoc.classCode,
+      studentId: student.id,
+      studentName: student.fullName,
+      form: payload,
+    });
+  } catch (error) {
+    if (error?.code === 'OPERATION_CONFLICT') forgetReportOperation(scopeKey);
+    throw error;
+  }
+  forgetReportOperation(scopeKey);
+  if (result.receipt) {
+    rememberReceipt(classDoc.classCode, student.id, {
+      ...result.receipt,
+      progressPercent: payload.progressPercent,
+      stage: payload.stage,
+      status: payload.status,
+    });
+  }
+  return { replay: Boolean(result.replay), lessonKey: result.receipt?.lessonKey || form.lessonKey };
 }
 
 export async function deleteProgressReportsAsAdmin(reports = [], { student, remainingReports = [] } = {}) {

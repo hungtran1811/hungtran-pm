@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   FileText,
@@ -24,6 +24,7 @@ import {
   saveProgramLessons,
   updateProgramMeta,
 } from '../../services/curriculum.service.js';
+import { listClasses } from '../../services/classes.service.js';
 import { getErrorMessage } from '../../lib/firestore.js';
 import {
   catalogForGroupName,
@@ -41,6 +42,7 @@ export function LessonsPage() {
   const [pendingProgramId, setPendingProgramId] = useState('');
   const [program, setProgram] = useState(null);
   const [lessons, setLessons] = useState([]);
+  const [classes, setClasses] = useState([]);
   const [loadingPrograms, setLoadingPrograms] = useState(true);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -70,8 +72,12 @@ export function LessonsPage() {
   useEffect(() => {
     (async () => {
       try {
-        const list = await listCurriculumPrograms();
+        const [list, classList] = await Promise.all([
+          listCurriculumPrograms(),
+          listClasses().catch(() => []),
+        ]);
         setPrograms(list);
+        setClasses(classList);
       } catch (error) {
         toast.error(getErrorMessage(error));
       } finally {
@@ -100,7 +106,7 @@ export function LessonsPage() {
     (async () => {
       setLoading(true);
       try {
-        const prog = await getCurriculumProgram(requestedId, { full: false });
+        const prog = await getCurriculumProgram(requestedId, { full: true });
         if (cancelled || loadGeneration.current !== generation) return;
         const loadedId = prog?.id || requestedId;
         loadedProgramIdRef.current = loadedId;
@@ -324,7 +330,7 @@ export function LessonsPage() {
         await updateProgramMeta(form.id, form);
         toast.success('Đã cập nhật chương trình.');
         const list = await reloadPrograms();
-        const refreshed = await getCurriculumProgram(form.id, { full: false });
+        const refreshed = await getCurriculumProgram(form.id, { full: true });
         setProgram(refreshed);
         void list;
       }
@@ -336,6 +342,67 @@ export function LessonsPage() {
       setSavingProgram(false);
     }
   };
+
+  const lessonHealth = useMemo(() => {
+    const content = lessons.filter((lesson) => Boolean(
+      lesson.lectureHtml || lesson.lectureHtmlDrive || lesson.lectureMarkdown || lesson.contentMarkdown,
+    )).length;
+    const exercises = lessons.filter((lesson) => Boolean(
+      lesson.exerciseVisible || lesson.exerciseHtml || lesson.exerciseHtmlDrive || lesson.exerciseMarkdown,
+    )).length;
+    const resources = lessons.filter((lesson) => Array.isArray(lesson.resources) && lesson.resources.length).length;
+    return { content, exercises, resources };
+  }, [lessons]);
+
+  const programClasses = useMemo(
+    () => classes.filter((classDoc) => classDoc.curriculumProgramId === program?.id),
+    [classes, program?.id],
+  );
+  const activeProgramClasses = useMemo(
+    () => programClasses.filter((classDoc) => classDoc.status === 'active'),
+    [programClasses],
+  );
+  const totalSessions = Number(program?.totalSessionCount || lessons.length || 0);
+  const averageClassSession = activeProgramClasses.length
+    ? Math.round(
+        activeProgramClasses.reduce(
+          (sum, classDoc) => sum + Number(classDoc.curriculumCurrentSession || 0),
+          0,
+        ) / activeProgramClasses.length,
+      )
+    : 0;
+  const lessonDashboardRows = useMemo(() => lessons.map((lesson) => {
+    const sessionNumber = Number(lesson.sessionNumber || 0);
+    const opened = activeProgramClasses.some(
+      (classDoc) => Number(classDoc.curriculumCurrentSession || 0) >= sessionNumber,
+    );
+    const current = activeProgramClasses.some(
+      (classDoc) => Number(classDoc.curriculumCurrentSession || 0) === sessionNumber,
+    );
+    const contentReady = Boolean(
+      lesson.content
+      || lesson.lectureHtml
+      || lesson.lectureHtmlDrive
+      || lesson.lectureMarkdown
+      || lesson.contentMarkdown,
+    );
+    const exerciseReady = Boolean(
+      lesson.exerciseVisible
+      || lesson.exercise
+      || lesson.exerciseHtml
+      || lesson.exerciseHtmlDrive
+      || lesson.exerciseMarkdown,
+    );
+    return {
+      ...lesson,
+      sessionNumber,
+      state: current ? 'current' : opened ? 'opened' : 'locked',
+      contentReady,
+      exerciseReady,
+      resourceCount: Array.isArray(lesson.resources) ? lesson.resources.length : 0,
+    };
+  }), [lessons, activeProgramClasses]);
+  const readyLessonCount = lessonDashboardRows.filter((lesson) => lesson.contentReady).length;
 
   return (
     <AppShell
@@ -397,13 +464,141 @@ export function LessonsPage() {
           </div>
 
           {program && (
-            <p className="mb-4 text-sm text-slate-500">
-              {resolveProgramSubjectMeta(program.id, program).label}
-              {program.level ? ` · ${resolveProgramLevelMeta(program).label}` : ''}
-              {' · '}
-              {lessons.length} bài giảng
-            </p>
+            <div className="mb-4 space-y-2">
+              <p className="text-sm text-slate-500">
+                {resolveProgramSubjectMeta(program.id, program).label}
+                {program.level ? ` · ${resolveProgramLevelMeta(program).label}` : ''}
+                {' · '}
+                {lessons.length} {'b\u00e0i gi\u1ea3ng'}
+              </p>
+              <div className="flex flex-wrap gap-1.5" aria-label="Lesson health">
+                <Badge tone={lessonHealth.content === lessons.length ? 'green' : 'amber'}>{'N\u1ed9i dung'} {lessonHealth.content}/{lessons.length}</Badge>
+                <Badge tone={lessonHealth.exercises === lessons.length ? 'green' : 'amber'}>{'B\u00e0i t\u1eadp'} {lessonHealth.exercises}/{lessons.length}</Badge>
+                <Badge tone={lessonHealth.resources === lessons.length ? 'green' : 'slate'}>{'T\u00e0i nguy\u00ean'} {lessonHealth.resources}/{lessons.length}</Badge>
+              </div>
+            </div>
           )}
+
+          {program && !loading && lessons.length > 0 ? (
+            <section className="mb-6 space-y-4" aria-label="Tổng quan tiến độ bài giảng">
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                <div className="card p-4">
+                  <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Lớp đang học</p>
+                  <p className="mt-1 text-2xl font-semibold text-slate-900 dark:text-slate-100">
+                    {activeProgramClasses.length}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">Có lớp thuộc chương trình này</p>
+                </div>
+                <div className="card p-4">
+                  <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Buổi trung bình</p>
+                  <p className="mt-1 text-2xl font-semibold text-slate-900 dark:text-slate-100">
+                    {averageClassSession}/{totalSessions || '—'}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">Theo tiến độ các lớp đang học</p>
+                </div>
+                <div className="card p-4">
+                  <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Bài giảng</p>
+                  <p className="mt-1 text-2xl font-semibold text-slate-900 dark:text-slate-100">
+                    {lessons.length}/{totalSessions || lessons.length}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">Buổi đã có trong chương trình</p>
+                </div>
+                <div className="card p-4">
+                  <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Nội dung sẵn sàng</p>
+                  <p className="mt-1 text-2xl font-semibold text-slate-900 dark:text-slate-100">
+                    {readyLessonCount}/{lessons.length}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">Có nội dung để học sinh xem</p>
+                </div>
+              </div>
+
+              <div className="grid gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+                <div className="card overflow-hidden">
+                  <div className="border-b border-slate-200 px-4 py-3 dark:border-slate-800">
+                    <h3 className="font-semibold text-slate-900 dark:text-slate-100">Tiến độ theo lớp</h3>
+                    <p className="mt-1 text-xs text-slate-500">Các lớp đang dùng chương trình này</p>
+                  </div>
+                  {activeProgramClasses.length === 0 ? (
+                    <p className="px-4 py-5 text-sm text-slate-500">Chưa có lớp đang học chương trình này.</p>
+                  ) : (
+                    <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {activeProgramClasses.map((classDoc) => {
+                        const currentSession = Math.min(
+                          Math.max(Number(classDoc.curriculumCurrentSession || 0), 0),
+                          totalSessions || Number.MAX_SAFE_INTEGER,
+                        );
+                        const progress = totalSessions
+                          ? Math.min(100, Math.round((currentSession / totalSessions) * 100))
+                          : 0;
+                        return (
+                          <div key={classDoc.classCode} className="px-4 py-3">
+                            <div className="flex items-center justify-between gap-3">
+                              <span className="truncate text-sm font-medium text-slate-800 dark:text-slate-100">
+                                {classDoc.classCode || classDoc.className || 'Lớp chưa đặt mã'}
+                              </span>
+                              <span className="shrink-0 text-xs text-slate-500">
+                                Buổi {currentSession}/{totalSessions || '—'}
+                              </span>
+                            </div>
+                            <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                              <div
+                                className="h-full rounded-full bg-brand-600 transition-[width]"
+                                style={{ width: `${progress}%` }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                <div className="card overflow-hidden">
+                  <div className="border-b border-slate-200 px-4 py-3 dark:border-slate-800">
+                    <h3 className="font-semibold text-slate-900 dark:text-slate-100">Nội dung từng buổi</h3>
+                    <p className="mt-1 text-xs text-slate-500">Kiểm tra nhanh trước khi mở bài cho lớp</p>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="min-w-[680px] w-full text-left text-sm">
+                      <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:bg-slate-900/60">
+                        <tr>
+                          <th className="px-4 py-3 font-medium">Buổi</th>
+                          <th className="px-4 py-3 font-medium">Trạng thái</th>
+                          <th className="px-4 py-3 font-medium">Nội dung</th>
+                          <th className="px-4 py-3 font-medium">Bài tập</th>
+                          <th className="px-4 py-3 font-medium">Tài nguyên</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                        {lessonDashboardRows.map((lesson) => {
+                          const stateLabel = lesson.state === 'current'
+                            ? 'Đang học'
+                            : lesson.state === 'opened' ? 'Đã mở' : 'Chưa mở';
+                          const stateTone = lesson.state === 'current'
+                            ? 'brand'
+                            : lesson.state === 'opened' ? 'green' : 'slate';
+                          return (
+                            <tr key={lesson.id}>
+                              <td className="whitespace-nowrap px-4 py-3 font-medium text-slate-800 dark:text-slate-100">
+                                Buổi {lesson.sessionNumber}
+                                <span className="ml-2 font-normal text-slate-500">{lesson.title || 'Chưa có tiêu đề'}</span>
+                              </td>
+                              <td className="px-4 py-3"><Badge tone={stateTone}>{stateLabel}</Badge></td>
+                              <td className="px-4 py-3"><Badge tone={lesson.contentReady ? 'green' : 'amber'}>{lesson.contentReady ? 'Có' : 'Chưa có'}</Badge></td>
+                              <td className="px-4 py-3"><Badge tone={lesson.exerciseReady ? 'green' : 'slate'}>{lesson.exerciseReady ? 'Có' : 'Chưa có'}</Badge></td>
+                              <td className="px-4 py-3 text-slate-600 dark:text-slate-300">
+                                {lesson.resourceCount ? `${lesson.resourceCount} file` : '—'}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </section>
+          ) : null}
 
           {loading ? (
             <SkeletonRows count={4} />

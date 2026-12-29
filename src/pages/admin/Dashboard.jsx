@@ -33,6 +33,8 @@ import {
 import { getErrorMessage } from '../../lib/firestore.js';
 import { readDashboardClass, writeDashboardClass } from '../../lib/adminUiState.js';
 import { FEATURE_DRIVE_SUBMISSION_ENABLED } from '../../config/features.js';
+import { listCurriculumPrograms } from '../../services/curriculum.service.js';
+import { resolveProgramSubjectMeta } from '../../lib/subjectGroups.js';
 
 function formatLoadedAt(date) {
   if (!date) return '';
@@ -208,6 +210,8 @@ export function DashboardPage() {
   const [fromCache, setFromCache] = useState(false);
   const [failedClassCodes, setFailedClassCodes] = useState([]);
   const [loadError, setLoadError] = useState('');
+  const [programs, setPrograms] = useState([]);
+  const [subjectFilter, setSubjectFilter] = useState('all');
 
   const loadGeneration = useRef(0);
 
@@ -215,12 +219,16 @@ export function DashboardPage() {
     const generation = loadGeneration.current + 1;
     loadGeneration.current = generation;
     try {
-      const ops = await loadDashboardOpsSnapshot({ force });
+      const [ops, catalog] = await Promise.all([
+        loadDashboardOpsSnapshot({ force }),
+        listCurriculumPrograms().catch(() => []),
+      ]);
       if (generation !== loadGeneration.current || ops.discarded) return;
       setLoadError('');
       setClasses(ops.classes);
       setStudents(ops.students);
       setSubmissionsByClass(ops.submissionsByClass || {});
+      setPrograms(catalog || []);
       setFromCache(Boolean(ops.fromCache));
       setFailedClassCodes(ops.failedClassCodes || []);
       setLoadedAt(new Date());
@@ -260,7 +268,43 @@ export function DashboardPage() {
     [classes, students, submissionsByClass],
   );
 
-  const opsKpis = useMemo(() => computeOpsKpis(opsRows), [opsRows]);
+  const programsById = useMemo(
+    () => new Map(programs.map((program) => [program.id, program])),
+    [programs],
+  );
+
+  const subjectOptions = useMemo(() => {
+    const values = new Map();
+    classes
+      .filter((cls) => cls.status === 'active')
+      .forEach((cls) => {
+        const program = programsById.get(cls.curriculumProgramId);
+        const meta = resolveProgramSubjectMeta(cls.curriculumProgramId, program);
+        values.set(meta.id, meta.label);
+      });
+    return [
+      { id: 'all', label: 'Tất cả môn' },
+      ...[...values.entries()]
+        .sort((a, b) => a[1].localeCompare(b[1], 'vi'))
+        .map(([id, label]) => ({ id, label })),
+    ];
+  }, [classes, programsById]);
+
+  const visibleOpsRows = useMemo(() => {
+    if (subjectFilter === 'all') return opsRows;
+    return opsRows.filter((row) => {
+      const cls = classes.find((item) => item.classCode === row.classCode);
+      const program = programsById.get(cls?.curriculumProgramId);
+      return resolveProgramSubjectMeta(cls?.curriculumProgramId, program).id === subjectFilter;
+    });
+  }, [classes, opsRows, programsById, subjectFilter]);
+
+  const opsKpis = useMemo(() => computeOpsKpis(visibleOpsRows), [visibleOpsRows]);
+  const visibleNeedsHelp = useMemo(() => {
+    const codes = new Set(visibleOpsRows.map((row) => row.classCode));
+    return students.filter((student) => student.active && codes.has(student.classCode || student.classId)
+      && student.currentStatus === 'Cần hỗ trợ').length;
+  }, [students, visibleOpsRows]);
 
   const handleRefresh = () => {
     setRefreshing(true);
@@ -340,19 +384,36 @@ export function DashboardPage() {
             </p>
           ) : null}
           <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Lọc theo môn">
+              <span className="text-xs font-medium text-muted">Môn</span>
+              {subjectOptions.map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  onClick={() => setSubjectFilter(option.id)}
+                  className={`min-h-9 rounded-full px-3 text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
+                    subjectFilter === option.id
+                      ? 'bg-brand-600 text-white'
+                      : 'bg-soft text-muted hover:bg-line hover:text-ink'
+                  }`}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
             <div className={kpiGridClass}>
               <CompactKpi
                 label="Lớp mở"
-                value={stats.activeClasses}
+                value={visibleOpsRows.length}
                 hint={`${stats.archivedClasses} lớp đã kết thúc`}
                 tone="brand"
                 icon={<School className="h-4 w-4" />}
               />
               <CompactKpi
                 label="Cần hỗ trợ"
-                value={stats.needsHelp}
+                value={visibleNeedsHelp}
                 hint="Học sinh đang mở"
-                tone={stats.needsHelp > 0 ? 'red' : 'slate'}
+                tone={visibleNeedsHelp > 0 ? 'red' : 'slate'}
                 icon={<AlertTriangle className="h-4 w-4" />}
               />
               <CompactKpi
@@ -378,9 +439,9 @@ export function DashboardPage() {
             <section className="order-2 min-w-0 lg:order-none lg:col-start-1">
               <h2 className="mb-3 text-lg font-semibold text-ink">
                 Tình hình lớp
-                <span className="ml-2 text-sm font-normal text-muted">{opsRows.length} lớp đang mở</span>
+                <span className="ml-2 text-sm font-normal text-muted">{visibleOpsRows.length} lớp đang mở</span>
               </h2>
-              <ClassOpsBoard rows={opsRows} driveEnabled={FEATURE_DRIVE_SUBMISSION_ENABLED} />
+              <ClassOpsBoard rows={visibleOpsRows} driveEnabled={FEATURE_DRIVE_SUBMISSION_ENABLED} />
             </section>
 
             <div className="order-3 lg:sticky lg:top-20 lg:col-start-2">

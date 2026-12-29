@@ -9,7 +9,7 @@ const gate = vi.hoisted(() => ({
   resolveClassCode: vi.fn(),
   fetchClassContext: vi.fn(),
   fetchClassRoster: vi.fn(),
-  fetchStudentWorkspace: vi.fn(async () => ({ student: null })),
+  fetchStudentWorkspace: vi.fn(),
 }));
 
 vi.mock('../../ui/components/Toast.jsx', () => ({
@@ -110,6 +110,15 @@ beforeEach(() => {
     pending.push(job);
     return job.promise;
   });
+  gate.fetchStudentWorkspace.mockImplementation(async (code, studentId) => ({
+    class: classDoc(code),
+    student: {
+      id: studentId,
+      fullName: studentId === 's1' ? 'An Minh' : 'Bảo Nam',
+      projectNameStatus: '',
+      currentProgressPercent: 0,
+    },
+  }));
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);

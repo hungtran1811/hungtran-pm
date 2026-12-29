@@ -48,6 +48,7 @@ import {
 } from '../../lib/studentWorkspace.js';
 import { sortByRecentActivity } from '../../lib/reportSignals.js';
 import { formatLessonKey, schoolPackFolderName } from '../../lib/submissionFileName.js';
+import { buildStudentReportRow } from '../../lib/adminReporting.js';
 
 function matchesCompletionFilter(item, filter) {
   if (filter === 'done') return item.isComplete;
@@ -363,11 +364,15 @@ export function ReportsPanel({
   );
   const recordDate = (row) => row?.submittedAt || row?.createdAt;
   const scopedReports = useMemo(
-    () => filterRecordsByCourse(classReports, selectedClassDoc, courseKey, recordDate),
+    () => filterRecordsByCourse(classReports, selectedClassDoc, courseKey, recordDate, {
+      fallbackOnUnknown: true,
+    }),
     [classReports, selectedClassDoc, courseKey],
   );
   const scopedDrive = useMemo(
-    () => filterRecordsByCourse(driveRows, selectedClassDoc, courseKey, recordDate),
+    () => filterRecordsByCourse(driveRows, selectedClassDoc, courseKey, recordDate, {
+      fallbackOnUnknown: true,
+    }),
     [driveRows, selectedClassDoc, courseKey],
   );
 
@@ -410,7 +415,7 @@ export function ReportsPanel({
   const scanned = useMemo(() => {
     let list = students.map((student) => {
       const latest = latestByStudent.get(student.id);
-      return buildClassReviewItem({
+      const item = buildClassReviewItem({
         student,
         lessonKey: reviewLessonKey,
         lessons: reportsByStudentLesson.get(student.id),
@@ -420,6 +425,21 @@ export function ReportsPanel({
         isAllClasses,
         latestReport: latest && !latest.snapshotOnly ? latest : null,
       });
+      const classDoc = classByCode.get(student.classCode);
+      const program = findProgramForClass(classDoc, programs);
+      return {
+        ...item,
+        adminSummary: buildStudentReportRow({
+          student,
+          classDoc,
+          program,
+          reports: scopedReports.filter((report) => report.studentId === student.id),
+          driveFiles: driveByStudent.get(student.id)?.files || [],
+          driveEnabled: FEATURE_DRIVE_SUBMISSION_ENABLED,
+          reportSourceAvailable: true,
+          fileSourceAvailable: FEATURE_DRIVE_SUBMISSION_ENABLED,
+        }),
+      };
     });
 
     if (isAllClasses) {
@@ -516,7 +536,7 @@ export function ReportsPanel({
 
   const requestDelete = (payload) => {
     const block = reportDeleteBlockReason({
-      scopeStatus: isAllClasses ? 'all' : courseScope.status,
+      scopeStatus: isAllClasses || courseScope.reliable !== false ? courseScope.status : 'unknown',
       truncated: reportsMayBeTruncated,
       type: payload.type,
     });
@@ -648,11 +668,6 @@ export function ReportsPanel({
                   ))}
                 </select>
               </label>
-            ) : null}
-            {!isAllClasses && courseScope.status === 'unknown' ? (
-              <p className="rounded-2xl border border-line bg-warn-bg px-4 py-3 text-sm text-warn">
-                Chưa xác định được mốc thời gian của khóa này. Báo cáo và file không được gộp vào khóa hiện tại, và chưa thể xóa theo khóa.
-              </p>
             ) : null}
             {selectedClass && !isAllClasses && reviewLessonOptions.length ? (
               <div>

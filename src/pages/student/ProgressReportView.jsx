@@ -9,7 +9,7 @@ import { STAGES, STAGE_TONES, STATUSES, STATUS_TONES } from '../../constants/ind
 import { readReceipts } from '../../lib/studentDeviceReceipts.js';
 import { submitProgressReport } from '../../services/reports.service.js';
 import { formatDateTime, getErrorMessage } from '../../lib/firestore.js';
-import { reportTextError, resolveDifficulties } from '../../lib/progressReports.js';
+import { reportTextError } from '../../lib/progressReports.js';
 import { buildStudentLessonOptions, defaultLessonKey } from '../../lib/submissionLessons.js';
 import { lessonKeysEqual } from '../../lib/submissionFileName.js';
 import { isProjectNameApproved, projectNameAwaitingReview } from '../../lib/classFinalMode.js';
@@ -47,7 +47,8 @@ export function ProgressReportView({
     nextGoal: '',
     difficulties: '',
   });
-  const [recentReports, setRecentReports] = useState([]);
+  const [recentReports, setRecentReports] = useState(() =>
+    readReceipts(classDoc?.classCode, student.id).filter((row) => row.kind === 'report'));
   const [internalLinks, setInternalLinks] = useState({
     githubUrl: student.projectGithubUrl || '',
     canvaUrl: student.projectCanvaUrl || '',
@@ -70,14 +71,9 @@ export function ProgressReportView({
   }, [linksProp, student.id, student.projectGithubUrl, student.projectCanvaUrl, student.projectSlidesUrl, student.projectOtherUrl]);
 
   useEffect(() => {
-    if (!student.id) return undefined;
-    let cancelled = false;
-    const rows = readReceipts(classDoc?.classCode, student.id).filter((row) => row.kind === 'report');
-    setRecentReports(rows);
-    return () => {
-      cancelled = true;
-    };
-  }, [student.id, student.latestReportId]);
+    if (!student.id) return;
+    setRecentReports(readReceipts(classDoc?.classCode, student.id).filter((row) => row.kind === 'report'));
+  }, [student.id, classDoc?.classCode]);
 
   useEffect(() => {
     setForm((prev) => {
@@ -140,7 +136,7 @@ export function ProgressReportView({
     submittingRef.current = true;
     setSubmitting(true);
     try {
-      await submitProgressReport({
+      const result = await submitProgressReport({
         student,
         classDoc,
         form: {
@@ -151,24 +147,10 @@ export function ProgressReportView({
           projectOtherUrl: links.otherUrl,
         },
       });
-      toast.success('Đã gửi báo cáo.');
+      toast.success(result?.replay ? 'Báo cáo này đã được ghi trước đó.' : 'Đã gửi báo cáo.');
       setJustSubmitted(true);
-      setRecentReports((prev) => [
-        { lessonKey: form.lessonKey, submittedAt: new Date() },
-        ...prev.filter((row) => row.lessonKey !== form.lessonKey),
-      ]);
-      onUpdateStudent?.({
-        ...student,
-        currentStage: form.stage,
-        currentStatus: form.status,
-        currentProgressPercent: Number(form.progressPercent),
-        currentDifficulties: resolveDifficulties(form.status, form.difficulties),
-        projectGithubUrl: links.githubUrl.trim(),
-        projectCanvaUrl: links.canvaUrl.trim(),
-        projectSlidesUrl: (links.slidesUrl || '').trim(),
-        projectOtherUrl: (links.otherUrl || '').trim(),
-        lastReportedAt: new Date(),
-      });
+      setRecentReports(readReceipts(classDoc?.classCode, student.id).filter((row) => row.kind === 'report'));
+      onUpdateStudent?.();
       setForm((prev) => ({ ...prev, doneToday: '', nextGoal: '', difficulties: '' }));
     } catch (error) {
       toast.error(getErrorMessage(error));
@@ -180,6 +162,8 @@ export function ProgressReportView({
 
   const pct = Number(form.progressPercent) || 0;
   const canReport = isProjectNameApproved(student);
+  const lastReceipt = recentReports[recentReports.length - 1] || null;
+  const lastReportLabel = lastReceipt ? `Gửi gần nhất từ máy này: ${formatDateTime(lastReceipt.at)}` : '';
   const formShellClass = embedded
     ? 'space-y-4'
     : 'card space-y-4 p-5';
@@ -206,7 +190,7 @@ export function ProgressReportView({
                 {form.status ? (
                   <Badge tone={STATUS_TONES[form.status] || 'slate'}>{form.status}</Badge>
                 ) : null}
-                <span>{student.lastReportedAt ? formatDateTime(student.lastReportedAt) : 'Chưa báo cáo'}</span>
+                {lastReportLabel ? <span>{lastReportLabel}</span> : null}
               </div>
             </div>
           ) : (
@@ -230,7 +214,7 @@ export function ProgressReportView({
                 {form.status ? (
                   <Badge tone={STATUS_TONES[form.status] || 'slate'}>{form.status}</Badge>
                 ) : null}
-                <span>{student.lastReportedAt ? formatDateTime(student.lastReportedAt) : 'Chưa báo cáo'}</span>
+                {lastReportLabel ? <span>{lastReportLabel}</span> : null}
               </div>
             </>
           )}
@@ -408,15 +392,15 @@ export function ProgressReportView({
       {reportContent}
       {hideHistory ? null : !embedded ? (
         <ProgressReportHistory
+          classCode={classDoc?.classCode}
           studentId={student.id}
-          latestReportId={student.latestReportId}
           since={classDoc?.currentCourseStartedAt}
         />
       ) : (
         <div className="border-t border-slate-200 pt-4 dark:border-slate-700">
           <ProgressReportHistory
+            classCode={classDoc?.classCode}
             studentId={student.id}
-            latestReportId={student.latestReportId}
             since={classDoc?.currentCourseStartedAt}
             embedded
           />

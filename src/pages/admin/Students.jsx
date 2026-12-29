@@ -537,6 +537,9 @@ function StudentRow({ student, showClass, studentClassDoc, onEdit, onDelete, onV
         <p className="mt-1 text-[11px] text-slate-400">
           {student.lastReportedAt ? formatDateTime(student.lastReportedAt) : 'Chưa báo cáo'}
         </p>
+        <p className="text-[11px] text-slate-400">
+          {student.lastOpenedAt ? `Mở bài ${formatDateTime(student.lastOpenedAt)}` : 'Chưa có hoạt động bài giảng'}
+        </p>
       </div>
       <div className={`flex flex-wrap gap-1 ${COLUMN_SPAN[columns.actions]} md:justify-end`}>
         {hasProposal && (

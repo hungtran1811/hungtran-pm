@@ -9,9 +9,11 @@ import { EmptyState } from '../../ui/components/EmptyState.jsx';
 import { FullPageLoader } from '../../ui/components/Spinner.jsx';
 import { useToast } from '../../ui/components/Toast.jsx';
 import { StudentPicker } from '../../features/student-portal/components/StudentPicker.jsx';
-import { studentStorageKey, useStudentClassRoster } from '../../features/student-portal/hooks/useStudentClassRoster.js';
+import { useStudentClassRoster } from '../../features/student-portal/hooks/useStudentClassRoster.js';
 import { useStudentGameEntry } from '../../features/student-portal/hooks/useStudentGameEntry.js';
 import { getCurriculumProgram } from '../../services/curriculum.service.js';
+import { courseWindowContains } from '../../lib/courseHistory.js';
+import { readReceipts } from '../../lib/studentDeviceReceipts.js';
 import { ProjectNamePendingBanner, ProjectNameSetup } from './ProjectNameSetup.jsx';
 import {
   isProjectNameApproved,
@@ -68,9 +70,12 @@ export function StudentPortalPage() {
     setRosterRetry,
     program,
     error,
-    setSelectedStudentId,
     selectedStudent,
-    setSelectedStudent,
+    selectStudent,
+    clearSelection,
+    workspaceStatus,
+    workspaceError,
+    refreshWorkspace,
     submittedLessonIds,
     setSubmittedLessonIds,
   } = roster;
@@ -128,9 +133,7 @@ export function StudentPortalPage() {
   const isCrewSpyBanner = activeSpy?.mode === 'crew';
 
   const chooseStudent = (student) => {
-    setSelectedStudentId(student.id);
-    setSelectedStudent({ ...student, classCode });
-    localStorage.setItem(studentStorageKey(classCode), student.id);
+    selectStudent(student);
     const stayOnSubmit =
       FEATURE_DRIVE_SUBMISSION_ENABLED && location.pathname.endsWith('/submit');
     navigate(
@@ -145,10 +148,8 @@ export function StudentPortalPage() {
   };
 
   const clearStudent = () => {
-    setSelectedStudentId(null);
-    setSelectedStudent(null);
+    clearSelection();
     setActiveLessonSession(null);
-    localStorage.removeItem(studentStorageKey(classCode));
     navigate(`/c/${encodeURIComponent(classCode)}`, { replace: true });
   };
 
@@ -182,6 +183,11 @@ export function StudentPortalPage() {
   }
 
   const displayProject = projectNameDisplay(selectedStudent);
+  const workspaceReady = workspaceStatus === 'ready';
+
+  if (workspaceStatus === 'loading' || workspaceStatus === 'idle') {
+    return <FullPageLoader label="Đang tải thông tin học tập..." />;
+  }
 
   if (FEATURE_SPY_GAME_ENABLED && spySessionId && selectedStudent && SpyStudentViewLazy) {
     const SpyStudentView = SpyStudentViewLazy;
@@ -277,6 +283,9 @@ export function StudentPortalPage() {
           isFinalPhase,
           setActiveLessonSession,
           setSubmittedLessonIds,
+          workspaceReady,
+          workspaceError,
+          refreshWorkspace,
         }}
       />
     </StudentShell>
@@ -284,15 +293,17 @@ export function StudentPortalPage() {
 }
 
 export function StudentPhaseHome() {
-  const { classCode, classDoc, program, student } = useOutletContext();
+  const { classCode, classDoc, program, student, workspaceReady = true } = useOutletContext();
   const total = Number(program?.totalSessionCount || 0);
   const current = Number(classDoc?.curriculumCurrentSession || 0);
+  const isFinalSession = total > 0 && current >= total;
   const projectWorkspace = studentUsesProjectWorkspace(classDoc, program);
   const continueTo = projectWorkspace ? studentLessonsPath(classCode) : studentLearnPath(classCode);
   const projectTo = projectWorkspace ? studentProjectPath(classCode) : studentSubmitPath(classCode);
   const sessionLabel = total > 0 ? `${current}/${total}` : String(current || '—');
   const progress = Math.min(100, Math.max(0, Number(student?.currentProgressPercent) || 0));
-  const projectTitle = projectNameDisplay(student) || 'Chưa có dự án';
+  const progressLabel = workspaceReady ? `${progress}%` : '—';
+  const projectTitle = workspaceReady ? projectNameDisplay(student) || 'Chưa có dự án' : '—';
   const stageLabel = projectWorkspace ? student?.currentStage || 'Chưa có giai đoạn' : 'Học kiến thức';
   const sessions = classRoadmapSessions(classDoc, program);
   const historyOnly = classDoc?.status === 'completed' || classDoc?.status === 'archived';
@@ -310,7 +321,7 @@ export function StudentPhaseHome() {
       ? {
           id: 'project',
           title: 'Cập nhật sản phẩm',
-          detail: 'Báo cáo tiến độ hoặc nộp file',
+          detail: isFinalSession ? 'Nộp sản phẩm cuối khóa' : 'Báo cáo tiến độ hoặc nộp file',
           to: projectTo,
           icon: FolderKanban,
         }
@@ -324,7 +335,11 @@ export function StudentPhaseHome() {
           }
         : null,
   ].filter(Boolean);
-  const reportValue = student?.latestReportId ? 'Đã có' : '0';
+  const deviceReports = readReceipts(classDoc?.classCode || classCode, student?.id)
+    .filter((row) => row.kind === 'report')
+    .filter((row) => !classDoc?.currentCourseStartedAt
+      || courseWindowContains(new Date(row.at), new Date(classDoc.currentCourseStartedAt), null));
+  const reportValue = deviceReports.length ? String(deviceReports.length) : '—';
   const orbitMarks = sessions.length ? sessions : [{ sessionNumber: 1, state: 'current' }];
   const sideMarks = [0, 1, 2, 3, 4, 5].map((index) => ({
     sessionNumber: index + 1,
@@ -402,12 +417,12 @@ export function StudentPhaseHome() {
           <p className="mt-1 text-[11px] font-medium text-muted">Buổi hiện tại</p>
         </article>
         <article className="card surface-hover px-3 py-4 sm:px-5">
-          <b className="block text-2xl font-semibold tracking-tight text-ink">{progress}%</b>
+          <b className="block text-2xl font-semibold tracking-tight text-ink">{progressLabel}</b>
           <p className="mt-1 text-[11px] font-medium text-muted">Tiến độ dự án</p>
         </article>
         <article className="card surface-hover px-3 py-4 sm:px-5">
           <b className="block text-2xl font-semibold tracking-tight text-ink">{reportValue}</b>
-          <p className="mt-1 text-[11px] font-medium text-muted">Báo cáo đã gửi</p>
+          <p className="mt-1 text-[11px] font-medium text-muted">Báo cáo gửi từ máy này</p>
         </article>
       </div>
 
@@ -475,7 +490,7 @@ export function StudentPhaseHome() {
         <aside className="card surface-hover p-5 sm:p-6">
           <div className="flex items-start justify-between gap-3">
             <h2 className="text-lg font-semibold text-ink">Dự án của em</h2>
-            <Badge tone="brand">{progress}%</Badge>
+            <Badge tone="brand">{progressLabel}</Badge>
           </div>
           <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.14em] text-brand-600 dark:text-brand-300">
             {projectWorkspace ? 'Final Project' : 'Sản phẩm'}
@@ -486,7 +501,7 @@ export function StudentPhaseHome() {
             <div className="h-full rounded-full bg-brand-600" style={{ width: `${progress}%` }} />
           </div>
           {historyOnly ? (
-            <p className="mt-4 text-sm text-muted">Lớp này đã hoàn thành. Em xem lại bài và báo cáo cũ tại đây.</p>
+            <p className="mt-4 text-sm text-muted">Lớp này đã hoàn thành. Em xem lại bài giảng tại đây.</p>
           ) : projectWorkspace || FEATURE_DRIVE_SUBMISSION_ENABLED ? (
             <Link
               to={projectTo}
@@ -575,7 +590,15 @@ export function StudentLearnRoute() {
 }
 
 export function StudentProjectRoute() {
-  const { classCode, classDoc, program, student } = useOutletContext();
+  const {
+    classCode,
+    classDoc,
+    program,
+    student,
+    workspaceReady = true,
+    workspaceError = '',
+    refreshWorkspace,
+  } = useOutletContext();
   const navigate = useNavigate();
   const location = useLocation();
   if (!studentUsesProjectWorkspace(classDoc, program)) {
@@ -583,6 +606,16 @@ export function StudentProjectRoute() {
       <Navigate
         to={`${studentWorkspaceHomePath(classCode, classDoc, program)}${location.search}`}
         replace
+      />
+    );
+  }
+  if (!workspaceReady) {
+    return (
+      <EmptyState
+        icon={<FolderKanban className="h-7 w-7" />}
+        title="Chưa tải được thông tin dự án"
+        description={workspaceError || 'Kiểm tra mạng rồi thử lại.'}
+        action={refreshWorkspace ? <Button onClick={refreshWorkspace}>Thử lại</Button> : null}
       />
     );
   }
@@ -597,7 +630,7 @@ export function StudentProjectRoute() {
     <div>
       {showProjectNameSection &&
         (showProjectSetup && !awaitingProjectReview ? (
-          <ProjectNameSetup student={student} classCode={classCode} />
+          <ProjectNameSetup student={student} classCode={classCode} onSubmitted={refreshWorkspace} />
         ) : (
           <ProjectNamePendingBanner student={student} />
         ))}
@@ -612,6 +645,7 @@ export function StudentProjectRoute() {
           classDoc={classDoc}
           program={program}
           student={student}
+          onUpdateStudent={refreshWorkspace}
           onOpenLessons={() => navigate(studentLessonsPath(classCode))}
         />
       </Suspense>

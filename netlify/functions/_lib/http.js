@@ -3,18 +3,25 @@ export function corsHeaders() {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Expose-Headers': 'Retry-After',
   };
 }
 
-export function json(statusCode, body) {
+export function json(statusCode, body, extraHeaders = {}) {
   return {
     statusCode,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
       ...corsHeaders(),
+      ...extraHeaders,
     },
     body: JSON.stringify(body),
   };
+}
+
+export function tooManyRequests(retryAfter, error = 'Bạn thao tác quá nhanh. Thử lại sau vài phút.') {
+  const seconds = Math.max(1, Math.ceil(Number(retryAfter) || 60));
+  return json(429, { error, code: 'RATE_LIMITED', retryAfter: seconds }, { 'Retry-After': String(seconds) });
 }
 
 export function parseJsonBody(event) {

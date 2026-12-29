@@ -7,6 +7,22 @@ function functionsUrl(name) {
   return `${base}/${name}`;
 }
 
+export class GateError extends Error {
+  constructor(message, { status = 0, code = '', retryAfter = 0 } = {}) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.retryAfter = retryAfter;
+  }
+}
+
+function retryAfterSeconds(response, payload) {
+  const fromBody = Number(payload?.retryAfter);
+  if (Number.isFinite(fromBody) && fromBody > 0) return fromBody;
+  const fromHeader = Number(response.headers?.get?.('Retry-After'));
+  return Number.isFinite(fromHeader) && fromHeader > 0 ? fromHeader : 0;
+}
+
 async function postGate(name, body, { admin = false } = {}) {
   const headers = { 'Content-Type': 'application/json', ...(await appCheckHeaders()) };
   if (admin) {
@@ -21,13 +37,15 @@ async function postGate(name, body, { admin = false } = {}) {
       body: JSON.stringify(body),
     });
   } catch {
-    throw new Error('Không kết nối được máy chủ. Chạy npm run dev:functions rồi tải lại trang.');
+    throw new GateError('Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.', { code: 'NETWORK' });
   }
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const error = new Error(payload.error || 'Không xử lý được yêu cầu.');
-    error.status = response.status;
-    throw error;
+    const retryAfter = response.status === 429 ? retryAfterSeconds(response, payload) : 0;
+    const message = response.status === 429 && retryAfter
+      ? `Máy chủ đang bận. Thử lại sau khoảng ${Math.ceil(retryAfter)} giây.`
+      : payload.error || 'Không xử lý được yêu cầu.';
+    throw new GateError(message, { status: response.status, code: payload.code || '', retryAfter });
   }
   return payload;
 }

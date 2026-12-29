@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
-  BarChart3,
   Gamepad2,
   LayoutDashboard,
   LogOut,
@@ -142,14 +141,6 @@ export function AppShell({ title, actions, children }) {
             {accountOpen ? (
               <div className="absolute right-0 top-full z-40 mt-2 w-64 rounded-2xl border border-line bg-surface p-2 shadow-[0_8px_24px_#1b21430d] dark:shadow-none">
                 <p className="truncate px-2 py-1.5 text-xs text-muted">{admin?.email}</p>
-                <NavLink
-                  to="/admin/analytics"
-                  className="flex min-h-10 items-center gap-2 rounded-xl px-2 text-sm hover:bg-soft"
-                  onClick={() => setAccountOpen(false)}
-                >
-                  <BarChart3 className="h-4 w-4" aria-hidden="true" />
-                  Thống kê
-                </NavLink>
                 <NavLink
                   to="/admin/settings"
                   className="flex min-h-10 items-center gap-2 rounded-xl px-2 text-sm hover:bg-soft"

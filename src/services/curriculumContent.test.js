@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('../config/firebase.js', () => ({ db: { __db: true } }));
+vi.mock('../config/firebase.js', () => ({ db: { __db: true }, E2E_EMULATOR: false }));
 
 vi.mock('firebase/firestore', () => ({
   collection: (...parts) => ({ path: parts.slice(1).join('/') }),

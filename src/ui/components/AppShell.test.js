@@ -22,7 +22,7 @@ afterEach(async () => {
 });
 
 describe('AppShell V11 navigation', () => {
-  it('shows five primary groups and keeps analytics and settings out of that bar', async () => {
+  it('shows the primary admin groups and keeps statistics and settings out of that bar', async () => {
     await act(async () => {
       root.render(
         createElement(

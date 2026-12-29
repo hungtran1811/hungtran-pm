@@ -14,14 +14,11 @@ import {
   Timestamp,
   updateDoc,
   where,
-  writeBatch,
 } from 'firebase/firestore';
 import { db } from '../config/firebase.js';
 import { isArchivedClassStatus, isOperationalClassStatus } from '../lib/classStatus.js';
 import { toClassModel } from '../models/index.js';
 import { normalizeClassLookupInput } from '../lib/classAccessCode.js';
-import { planCourseSwitch } from '../lib/courseHistory.js';
-import { listActiveStudentsByClass } from './students.service.js';
 
 export { isArchivedClassStatus, isOperationalClassStatus };
 
@@ -89,8 +86,9 @@ export async function createClass(classCode, payload) {
   if (existing.exists()) {
     throw new Error('Mã lớp đã tồn tại. Vui lòng chọn mã khác.');
   }
+  const normalizedClassCode = classCode.trim();
   await setDoc(ref, {
-    classCode: classCode.trim(),
+    classCode: normalizedClassCode,
     className: payload.className?.trim() ?? '',
     status: payload.status ?? 'active',
     hidden: Boolean(payload.hidden ?? false),
@@ -103,6 +101,8 @@ export async function createClass(classCode, payload) {
     finalMode: payload.finalMode === 'exam' ? 'exam' : 'project',
     studentAccessCode: normalizeClassLookupInput(payload.studentAccessCode || ''),
     studentCount: 0,
+    courseHistory: [],
+    currentCourseStartedAt: serverTimestamp(),
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
@@ -172,7 +172,35 @@ export async function setClassStatus(classCode, status, previousStatus = 'active
 }
 
 export async function deleteClass(classCode) {
-  await deleteDoc(doc(db, 'classes', classCode));
+  const code = String(classCode || '').trim();
+  if (!code) throw new Error('Thiếu mã lớp.');
+  const classRef = doc(db, 'classes', code);
+  const classSnap = await getDoc(classRef);
+  if (!classSnap.exists()) throw new Error('Không tìm thấy lớp.');
+  const data = classSnap.data() || {};
+  const [studentsById, studentsByCode, reportsById, reportsByCode, submissions] = await Promise.all([
+    getDocs(query(collection(db, 'students'), where('classId', '==', code), limit(1))),
+    getDocs(query(collection(db, 'students'), where('classCode', '==', code), limit(1))),
+    getDocs(query(collection(db, 'reports'), where('classId', '==', code), limit(1))),
+    getDocs(query(collection(db, 'reports'), where('classCode', '==', code), limit(1))),
+    getDocs(query(collection(db, 'submissions'), where('classCode', '==', code), limit(1))),
+  ]);
+  const hasHistory = Array.isArray(data.courseHistory) && data.courseHistory.length > 0;
+  if (
+    studentsById.size
+    || studentsByCode.size
+    || reportsById.size
+    || reportsByCode.size
+    || submissions.size
+    || hasHistory
+  ) {
+    const error = new Error(
+      'Không thể xoá lớp đã có dữ liệu. Hãy chuyển lớp sang Hoàn thành hoặc Ẩn để giữ học sinh, báo cáo và lịch sử.',
+    );
+    error.code = 'CLASS_DELETE_BLOCKED';
+    throw error;
+  }
+  await deleteDoc(classRef);
 }
 
 export async function addStudiedCourse(classCode, { program, sessionsTaught }) {
@@ -183,18 +211,24 @@ export async function addStudiedCourse(classCode, { program, sessionsTaught }) {
   const history = Array.isArray(data.courseHistory) ? [...data.courseHistory] : [];
   const total = Number(program?.totalSessionCount) || 0;
   const taught = Math.max(1, Math.min(Number(sessionsTaught) || total || 1, total || 50));
+  const endedAt = Timestamp.now();
+  const previousEnd = history.length ? history[history.length - 1]?.endedAt : null;
+  const startedAt = previousEnd || data.createdAt || null;
   history.push({
     programId: program.id,
     programName: program.name || program.id,
     sessionsTaught: taught,
     totalSessions: total || taught,
     finalMode: program.finalMode === 'exam' ? 'exam' : 'project',
-    endedAt: Timestamp.now(),
+    ...(startedAt ? { startedAt } : {}),
+    endedAt,
   });
-  await updateDoc(classRef, {
+  const patch = {
     courseHistory: history,
     updatedAt: serverTimestamp(),
-  });
+  };
+  if (!data.currentCourseStartedAt) patch.currentCourseStartedAt = endedAt;
+  await updateDoc(classRef, patch);
 }
 
 export async function removeStudiedCourse(classCode, index) {
@@ -208,43 +242,4 @@ export async function removeStudiedCourse(classCode, index) {
     courseHistory: history,
     updatedAt: serverTimestamp(),
   });
-}
-
-export async function switchClassCourse(classCode, input) {
-  const classRef = doc(db, 'classes', classCode);
-  const snap = await getDoc(classRef);
-  if (!snap.exists()) throw new Error('Không tìm thấy lớp.');
-  const students = await listActiveStudentsByClass(classCode);
-  const now = Timestamp.now();
-  const plan = planCourseSwitch({
-    classData: { id: snap.id, ...snap.data() },
-    students,
-    now,
-    ...input,
-  });
-  if (!plan.ok) throw new Error(plan.error);
-  if (plan.studentPatches.length > 450) {
-    throw new Error('Lớp quá đông để chuyển khóa trong một lần.');
-  }
-  const batch = writeBatch(db);
-  batch.update(classRef, {
-    ...plan.classPatch,
-    currentCourseStartedAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
-  for (const patch of plan.studentPatches) {
-    const { id, ...data } = patch;
-    batch.update(doc(db, 'students', id), {
-      ...data,
-      lastReportedAt: deleteField(),
-      lastOpenedAt: deleteField(),
-      updatedAt: serverTimestamp(),
-    });
-  }
-  await batch.commit();
-  return {
-    sessionsTaught: plan.sessionsTaught,
-    studentCount: plan.studentPatches.length,
-    early: plan.early,
-  };
 }

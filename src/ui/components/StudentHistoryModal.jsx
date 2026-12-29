@@ -11,10 +11,12 @@ import { STAGE_TONES, STATUS_TONES, UNDERSTANDING_LEVELS } from '../../constants
 import { listReportsByStudent } from '../../services/reports.service.js';
 import { listKnowledgeReportsByStudent } from '../../services/knowledgeReports.service.js';
 import { listCodeSubmissionsByStudent } from '../../services/codeSubmissions.service.js';
+import { listSubmissionsByClass } from '../../services/submissions.service.js';
 import { formatDateTime, getErrorMessage } from '../../lib/firestore.js';
 import { formatLessonKey } from '../../lib/submissionFileName.js';
 import {
   FEATURE_CODE_UPLOAD_ENABLED,
+  FEATURE_DRIVE_SUBMISSION_ENABLED,
   FEATURE_KNOWLEDGE_FEEDBACK_ENABLED,
   FEATURE_PROGRESS_REPORTS_ENABLED,
 } from '../../config/features.js';
@@ -30,6 +32,10 @@ export function StudentHistoryModal({ student, onClose, feedbackOnly = false }) 
   const [reports, setReports] = useState([]);
   const [feedbacks, setFeedbacks] = useState([]);
   const [codeSubmissions, setCodeSubmissions] = useState([]);
+  const [driveSubmissions, setDriveSubmissions] = useState([]);
+  const [driveLoading, setDriveLoading] = useState(false);
+  const [driveLoaded, setDriveLoaded] = useState(false);
+  const [activeTab, setActiveTab] = useState(feedbackOnly ? 'reports' : 'overview');
 
   const loadFeedback = FEATURE_KNOWLEDGE_FEEDBACK_ENABLED;
   const loadReports = FEATURE_PROGRESS_REPORTS_ENABLED && !feedbackOnly;
@@ -95,6 +101,45 @@ export function StudentHistoryModal({ student, onClose, feedbackOnly = false }) 
   const showFeedbackStats = loadFeedback;
   const statCols = [showProgressStats, showProgressStats, showCodeStats, showFeedbackStats].filter(Boolean).length;
 
+  useEffect(() => {
+    setActiveTab(feedbackOnly ? 'reports' : 'overview');
+    setDriveLoaded(false);
+    setDriveSubmissions([]);
+  }, [student.id, feedbackOnly]);
+
+  useEffect(() => {
+    if (activeTab !== 'submissions' || driveLoaded || !classCode || !FEATURE_DRIVE_SUBMISSION_ENABLED) {
+      return undefined;
+    }
+    let cancelled = false;
+    setDriveLoading(true);
+    listSubmissionsByClass(classCode)
+      .then((rows) => {
+        if (cancelled) return;
+        setDriveSubmissions(rows.filter((row) => row.studentId === student.id));
+        setDriveLoaded(true);
+      })
+      .catch((error) => {
+        if (!cancelled) toast.error(getErrorMessage(error));
+      })
+      .finally(() => {
+        if (!cancelled) setDriveLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, classCode, driveLoaded, student.id, toast]);
+
+  const tabs = feedbackOnly
+    ? [{ id: 'reports', label: 'Phản hồi' }]
+    : [
+        { id: 'overview', label: 'Tổng quan' },
+        { id: 'reports', label: 'Báo cáo' },
+        ...(FEATURE_DRIVE_SUBMISSION_ENABLED ? [{ id: 'submissions', label: 'Bài nộp' }] : []),
+        { id: 'lessons', label: 'Hoạt động bài giảng' },
+        { id: 'courses', label: 'Khóa đã học' },
+      ];
+
   return (
     <Modal
       open
@@ -133,6 +178,24 @@ export function StudentHistoryModal({ student, onClose, feedbackOnly = false }) 
             )}
           </section>
         ) : null}
+        <div className="flex flex-wrap gap-1.5 border-b border-line pb-2" role="tablist" aria-label="Hồ sơ học sinh">
+          {tabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`min-h-10 rounded-xl px-3 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
+                activeTab === tab.id
+                  ? 'bg-brand-600 text-white'
+                  : 'text-muted hover:bg-soft hover:text-ink'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
         {statCols > 0 && (
           <div
             className={`grid gap-3 ${
@@ -168,7 +231,7 @@ export function StudentHistoryModal({ student, onClose, feedbackOnly = false }) 
           </div>
         )}
 
-        {!feedbackOnly &&
+        {activeTab === 'overview' && !feedbackOnly &&
           (student.projectGithubUrl || student.projectCanvaUrl || student.projectSlidesUrl || student.projectOtherUrl) && (
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/50">
             <p className="mb-2 text-xs font-medium text-slate-500">Liên kết sản phẩm</p>
@@ -181,7 +244,7 @@ export function StudentHistoryModal({ student, onClose, feedbackOnly = false }) 
           </div>
         )}
 
-        {showCodeStats && (
+        {activeTab === 'overview' && showCodeStats && (
           <CodeSubmissionsPanel
             submissions={codeSubmissions}
             classCode={classCode}
@@ -189,7 +252,7 @@ export function StudentHistoryModal({ student, onClose, feedbackOnly = false }) 
           />
         )}
 
-        {loading ? (
+        {activeTab === 'overview' || activeTab === 'reports' ? (loading ? (
           <div className="flex justify-center py-10">
             <Spinner />
           </div>
@@ -216,9 +279,95 @@ export function StudentHistoryModal({ student, onClose, feedbackOnly = false }) 
               ),
             )}
           </div>
-        )}
+        )) : null}
+
+        {activeTab === 'submissions' ? (
+          driveLoading ? (
+            <div className="flex justify-center py-10"><Spinner /></div>
+          ) : driveSubmissions.length ? (
+            <div className="overflow-hidden rounded-xl border border-line">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-soft text-xs text-muted">
+                  <tr>
+                    <th className="px-3 py-2">Buổi</th>
+                    <th className="px-3 py-2">File</th>
+                    <th className="px-3 py-2">Trạng thái</th>
+                    <th className="px-3 py-2">Thời gian</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {driveSubmissions.map((row) => (
+                    <tr key={row.id} className="border-t border-line">
+                      <td className="px-3 py-2 font-medium">{formatLessonKey(row.lessonKey) || '—'}</td>
+                      <td className="max-w-[18rem] truncate px-3 py-2" title={row.originalFileName}>{row.originalFileName || '—'}</td>
+                      <td className="px-3 py-2"><Badge tone={row.status === 'complete' ? 'green' : 'amber'}>{row.status || 'Đã nhận'}</Badge></td>
+                      <td className="whitespace-nowrap px-3 py-2 text-muted">{formatDateTime(row.submittedAt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <EmptyState title="Chưa có bài nộp Drive" description="Chưa tìm thấy file nộp trong lớp này." />
+          )
+        ) : null}
+
+        {activeTab === 'lessons' ? (
+          <LessonActivityPanel student={student} />
+        ) : null}
+
+        {activeTab === 'courses' ? (
+          <CourseHistoryPanel courses={student.pastCourses || []} />
+        ) : null}
       </div>
     </Modal>
+  );
+}
+
+function LessonActivityPanel({ student }) {
+  const openedCount = Array.isArray(student.openedLessonIds) ? student.openedLessonIds.length : 0;
+  return (
+    <section className="space-y-3">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <SummaryStat label="Bài đã mở" value={openedCount} />
+        <SummaryStat label="Buổi gần nhất" value={student.lastOpenedSessionNumber || '—'} />
+        <SummaryStat label="Hoạt động gần nhất" value={student.lastOpenedAt ? formatDateTime(student.lastOpenedAt) : 'Chưa có'} />
+      </div>
+      <div className="rounded-xl border border-line bg-soft px-4 py-3 text-sm text-muted">
+        Chỉ số này ghi nhận bài học sinh đã mở. Hệ thống chưa dùng nó để kết luận bài đã hoàn thành.
+      </div>
+    </section>
+  );
+}
+
+function CourseHistoryPanel({ courses }) {
+  if (!courses.length) {
+    return <EmptyState title="Chưa có khóa đã học" description="Hồ sơ này chưa có dữ liệu khóa học trước đây." />;
+  }
+  return (
+    <div className="space-y-3">
+      {courses.map((course, index) => (
+        <article key={`${course.programId || course.programName}-${index}`} className="rounded-xl border border-line p-4">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h3 className="font-semibold text-ink">{course.programName || course.programId || 'Khóa học'}</h3>
+              <p className="mt-1 text-xs text-muted">Kết thúc {course.endedAt ? formatDateTime(course.endedAt) : 'chưa có ngày'}</p>
+            </div>
+            <Badge tone="brand">{course.progressPercent ?? 0}%</Badge>
+          </div>
+          {course.projectName ? <p className="mt-3 text-sm text-muted">Dự án {course.projectName}</p> : null}
+        </article>
+      ))}
+    </div>
+  );
+}
+
+function SummaryStat({ label, value }) {
+  return (
+    <div className="rounded-xl bg-soft p-3 text-center">
+      <p className="text-xs text-muted">{label}</p>
+      <p className="mt-1 text-lg font-bold text-ink">{value}</p>
+    </div>
   );
 }
 

@@ -1,5 +1,3 @@
-import { DEFAULT_STAGE, DEFAULT_STATUS } from '../constants/index.js';
-
 function timeOf(value) {
   if (!value) return null;
   if (typeof value.toDate === 'function') return value.toDate().getTime();
@@ -27,6 +25,19 @@ export function classifyCourseScope(classDoc, courseKey) {
       return { status: 'current', reliable: true, reason: 'single-course' };
     }
     if (!classDoc?.currentCourseStartedAt) {
+      const inferredStart = [...history]
+        .filter((entry) => entry?.endedAt && timeOf(entry.endedAt) != null)
+        .sort((left, right) => timeOf(right.endedAt) - timeOf(left.endedAt))[0]?.endedAt;
+      if (inferredStart) {
+        return {
+          status: 'current',
+          reliable: false,
+          inferred: true,
+          reason: 'inferred-current-start',
+          start: inferredStart,
+          end: null,
+        };
+      }
       return { status: 'unknown', reliable: false, reason: 'missing-current-start' };
     }
     return {
@@ -55,104 +66,10 @@ export function classifyCourseScope(classDoc, courseKey) {
   };
 }
 
-export function filterRecordsByCourse(records, classDoc, courseKey, getDate) {
+export function filterRecordsByCourse(records, classDoc, courseKey, getDate, { fallbackOnUnknown = false } = {}) {
   const scope = classifyCourseScope(classDoc, courseKey);
   if (scope.status === 'all') return records;
-  if (scope.status === 'unknown') return [];
+  if (scope.status === 'unknown') return fallbackOnUnknown ? records : [];
   if (scope.reason === 'single-course') return records;
   return records.filter((item) => courseWindowContains(getDate(item), scope.start, scope.end));
-}
-
-export function planCourseSwitch({
-  classData,
-  students = [],
-  nextProgram,
-  previousProgramName = '',
-  previousTotalSessions = 0,
-  now,
-}) {
-  if (!classData) return { ok: false, error: 'Không tìm thấy lớp.' };
-  if (classData.status && classData.status !== 'active') {
-    return { ok: false, error: 'Chỉ chuyển khóa khi lớp đang hoạt động.' };
-  }
-  const nextId = String(nextProgram?.id || '').trim();
-  if (!nextId) return { ok: false, error: 'Hãy chọn khóa học mới.' };
-  const currentId = String(classData.curriculumProgramId || '').trim();
-  if (nextId === currentId) return { ok: false, error: 'Lớp đang học khóa này.' };
-
-  const sessionsTaught = Number(classData.curriculumCurrentSession) || 0;
-  const history = Array.isArray(classData.courseHistory) ? [...classData.courseHistory] : [];
-  if (currentId) {
-    history.push({
-      programId: currentId,
-      programName: previousProgramName || currentId,
-      sessionsTaught,
-      totalSessions: Number(previousTotalSessions) || sessionsTaught,
-      finalMode: classData.finalMode === 'exam' ? 'exam' : 'project',
-      startedAt: classData.currentCourseStartedAt || null,
-      endedAt: now,
-    });
-  }
-
-  const classPatch = {
-    courseHistory: history,
-    curriculumProgramId: nextId,
-    curriculumPhase: 'learning',
-    curriculumCurrentSession: 0,
-    curriculumExerciseVisibleSessions: [],
-    finalMode: nextProgram?.finalMode === 'exam' ? 'exam' : 'project',
-    currentCourseStartedAt: now,
-  };
-
-  const studentPatches = students
-    .filter((student) => student && student.active !== false && student.id)
-    .map((student) => ({
-      id: student.id,
-      pastCourses: [
-        ...(Array.isArray(student.pastCourses) ? student.pastCourses : []),
-        ...(currentId
-          ? [{
-              programId: currentId,
-              programName: previousProgramName || currentId,
-              projectName: student.projectName || '',
-              progressPercent: Number(student.currentProgressPercent) || 0,
-              links: {
-                github: student.projectGithubUrl || '',
-                canva: student.projectCanvaUrl || '',
-                slides: student.projectSlidesUrl || '',
-                other: student.projectOtherUrl || '',
-              },
-              endedAt: now,
-            }]
-          : []),
-      ],
-      currentStatus: DEFAULT_STATUS,
-      currentStage: DEFAULT_STAGE,
-      currentProgressPercent: 0,
-      currentDifficulties: '',
-      projectName: '',
-      projectNameSubmission: '',
-      projectNameStatus: '',
-      projectNameReviewNote: '',
-      projectTopic: '',
-      projectProblemSolution: '',
-      projectPlannedFeatures: '',
-      projectGithubUrl: '',
-      projectCanvaUrl: '',
-      projectSlidesUrl: '',
-      projectOtherUrl: '',
-      latestReportId: '',
-      progressStalledCount: 0,
-      lastOpenedLessonId: '',
-      lastOpenedSessionNumber: 0,
-      openedLessonIds: [],
-    }));
-
-  return {
-    ok: true,
-    classPatch,
-    studentPatches,
-    sessionsTaught,
-    early: Number(previousTotalSessions) > 0 && sessionsTaught < Number(previousTotalSessions),
-  };
 }

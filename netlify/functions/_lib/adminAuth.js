@@ -7,6 +7,11 @@ function bearerToken(event) {
   return header.startsWith('Bearer ') ? header.slice(7).trim() : '';
 }
 
+async function verifyEmulatorIdToken(token) {
+  const { getAuth } = await import('firebase-admin/auth');
+  return getAuth().verifyIdToken(token);
+}
+
 const adminCache = new Map();
 const ADMIN_CACHE_MS = 20000;
 
@@ -21,7 +26,9 @@ export async function requireAdmin(event) {
 
   try {
     const db = getAdminDb();
-    const claims = await verifyFirebaseIdToken(token, getFirebaseProjectId());
+    const claims = process.env.FIREBASE_AUTH_EMULATOR_HOST
+      ? await verifyEmulatorIdToken(token)
+      : await verifyFirebaseIdToken(token, getFirebaseProjectId());
     if (!claims) {
       return { ok: false, status: 401, error: 'Phiên đăng nhập không hợp lệ. Hãy đăng xuất rồi đăng nhập lại.' };
     }

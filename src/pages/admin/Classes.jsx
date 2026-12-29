@@ -341,7 +341,7 @@ export function ClassesPage() {
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         title="Xoá lớp học"
-        message={`Bạn chắc chắn muốn xoá lớp "${deleteTarget?.className || deleteTarget?.classCode}"? Hành động này không thể hoàn tác.`}
+        message={`Chỉ nên xoá lớp trống. Lớp "${deleteTarget?.className || deleteTarget?.classCode}" có học sinh, báo cáo hoặc lịch sử sẽ bị chặn xoá. Hãy dùng Hoàn thành để giữ dữ liệu.`}
         confirmLabel="Xoá lớp"
         loading={deleting}
         onConfirm={handleDelete}
@@ -437,9 +437,6 @@ function ClassDetailModal({ cls, program, onClose, onEdit, onDelete }) {
         {' · '}
         {cls.studentCount || 0} học sinh
       </p>
-      {cls.nextClassCode ? (
-        <p className="mt-2 text-sm text-slate-500">Đã chuyển sang {cls.nextClassCode}. Đường dẫn cũ vẫn là lớp này.</p>
-      ) : null}
       {sessions.length ? (
         <div className="mt-4">
           <p className="text-sm font-medium text-slate-800 dark:text-slate-100">Bài đã mở cho học sinh</p>
@@ -489,7 +486,7 @@ function ClassDetailModal({ cls, program, onClose, onEdit, onDelete }) {
 function StudiedCourseModal({ cls, programs, onClose }) {
   const toast = useToast();
   const [programId, setProgramId] = useState('');
-  const [sessionsTaught, setSessionsTaught] = useState('8');
+  const [sessionsTaught, setSessionsTaught] = useState('14');
   const [saving, setSaving] = useState(false);
   const [removing, setRemoving] = useState(-1);
   const savingRef = useRef(false);
@@ -572,7 +569,11 @@ function StudiedCourseModal({ cls, programs, onClose }) {
           <GroupedProgramSelect
             programs={programs}
             value={programId}
-            onChange={setProgramId}
+            onChange={(nextProgramId) => {
+              setProgramId(nextProgramId);
+              const nextProgram = programs.find((item) => item.id === nextProgramId);
+              setSessionsTaught(String(nextProgram?.totalSessionCount || 14));
+            }}
             includeEmpty
             emptyLabel="— Chọn khóa —"
           />

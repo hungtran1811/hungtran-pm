@@ -45,9 +45,6 @@ const ReportsHubPage = lazy(() =>
 const LessonsPage = lazy(() =>
   import('./pages/admin/Lessons.jsx').then((m) => ({ default: m.LessonsPage })),
 );
-const AnalyticsPage = lazy(() =>
-  import('./pages/admin/AnalyticsPage.jsx').then((m) => ({ default: m.AnalyticsPage })),
-);
 const SettingsPage = lazy(() =>
   import('./pages/admin/Settings.jsx').then((m) => ({ default: m.SettingsPage })),
 );
@@ -66,7 +63,7 @@ function LegacyFeedbackRedirect() {
 }
 
 function LegacyReportsRedirect() {
-  return <Navigate to="/admin/analytics" replace />;
+  return <Navigate to="/admin" replace />;
 }
 
 function SubmissionsToReportsRedirect() {
@@ -79,26 +76,6 @@ function AdminSuspense({ children }) {
     <ProtectedRoute>
       <Suspense fallback={<FullPageLoader label="Đang tải trang..." />}>{children}</Suspense>
     </ProtectedRoute>
-  );
-}
-
-function AnalyticsEntry() {
-  const { search } = useLocation();
-  const params = new URLSearchParams(search);
-  const legacyTab = params.get('tab');
-  if (legacyTab && ['quiz', 'practice', 'scores'].includes(legacyTab)) {
-    params.delete('tab');
-    const query = params.toString();
-    return <Navigate to={query ? `/admin/analytics?${query}` : '/admin/analytics'} replace />;
-  }
-  if (legacyTab && ['overview', 'compare', 'classes'].includes(legacyTab)) {
-    params.set('tab', 'active');
-    return <Navigate to={`/admin/analytics?${params.toString()}`} replace />;
-  }
-  return (
-    <AdminSuspense>
-      <AnalyticsPage />
-    </AdminSuspense>
   );
 }
 
@@ -210,7 +187,7 @@ export default function App() {
           }
         />
       ) : null}
-      <Route path="/admin/analytics" element={<AnalyticsEntry />} />
+      <Route path="/admin/analytics" element={<Navigate to="/admin" replace />} />
       <Route
         path="/admin/settings"
         element={
@@ -219,8 +196,8 @@ export default function App() {
           </AdminSuspense>
         }
       />
-      <Route path="/admin/quiz" element={<Navigate to="/admin/analytics" replace />} />
-      <Route path="/admin/scores" element={<Navigate to="/admin/analytics" replace />} />
+      <Route path="/admin/quiz" element={<Navigate to="/admin" replace />} />
+      <Route path="/admin/scores" element={<Navigate to="/admin" replace />} />
 
       <Route path="/404" element={<NotFoundPage />} />
       <Route path="*" element={<Navigate to="/404" replace />} />

@@ -141,15 +141,27 @@ export async function getStudent(studentId) {
 }
 
 /** HS: ghi nhận đã mở bài giảng qua function, giáo viên vẫn xem trên hồ sơ. */
-export async function recordLessonOpened(studentId, classCode, lessonId, sessionNumber, studentName) {
+const LESSON_RECORD_TTL_MS = 10 * 60 * 1000;
+const recordedLessons = new Map();
+
+export async function recordLessonOpened(studentId, classCode, lessonId, _sessionNumber, studentName) {
   if (!studentId || !classCode || !lessonId || !studentName) return;
-  await postStudentAction({
-    action: 'record-lesson',
-    classCode,
-    studentId,
-    studentName,
-    form: { lessonId, sessionNumber: Number(sessionNumber) || 1 },
-  });
+  const key = `${classCode}:${studentId}`;
+  const last = recordedLessons.get(key);
+  if (last && last.lessonId === lessonId && Date.now() - last.at < LESSON_RECORD_TTL_MS) return;
+  recordedLessons.set(key, { lessonId, at: Date.now() });
+  try {
+    await postStudentAction({
+      action: 'record-lesson',
+      classCode,
+      studentId,
+      studentName,
+      form: { lessonId },
+    });
+  } catch (error) {
+    if (recordedLessons.get(key)?.lessonId === lessonId) recordedLessons.delete(key);
+    throw error;
+  }
 }
 
 export async function createStudent(payload) {

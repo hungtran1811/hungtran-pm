@@ -12,6 +12,7 @@ import { FEATURE_DRIVE_SUBMISSION_ENABLED } from '../../config/features.js';
 import { isProjectNameApproved } from '../../lib/classFinalMode.js';
 import { STAGES, STAGE_TONES } from '../../constants/index.js';
 import { buildStudentLessonOptions, defaultLessonKey } from '../../lib/submissionLessons.js';
+import { normalizeLessonKey } from '../../lib/submissionFileName.js';
 
 const FINAL_PROJECT_TABS = [
   { id: 'work', label: 'Báo cáo & nộp', icon: ClipboardList },
@@ -30,6 +31,10 @@ export function FinalProjectStudentView({ classDoc, program, student, onUpdateSt
     slidesUrl: student?.projectSlidesUrl || '',
     otherUrl: student?.projectOtherUrl || '',
   });
+  const totalSessions = Number(program?.totalSessionCount || 0);
+  const currentSession = Number(classDoc?.curriculumCurrentSession || 0);
+  const finalLessonKey = totalSessions > 0 ? normalizeLessonKey(totalSessions) : '';
+  const isFinalSubmissionSession = Boolean(finalLessonKey) && currentSession >= totalSessions;
 
   useEffect(() => {
     setLinks({
@@ -42,10 +47,11 @@ export function FinalProjectStudentView({ classDoc, program, student, onUpdateSt
 
   useEffect(() => {
     setWorkspaceLessonKey((prev) => {
+      if (isFinalSubmissionSession && finalLessonKey) return finalLessonKey;
       if (lessonOptions.some((option) => option.value === prev)) return prev;
       return defaultLessonKey(classDoc, program);
     });
-  }, [lessonOptions, classDoc, program]);
+  }, [lessonOptions, classDoc, program, isFinalSubmissionSession, finalLessonKey]);
 
   const currentStage =
     student?.currentStage && STAGES.includes(student.currentStage)
@@ -107,7 +113,9 @@ export function FinalProjectStudentView({ classDoc, program, student, onUpdateSt
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" />
-                <span className="truncate">{tab.label}</span>
+                <span className="truncate">
+                  {isFinalSubmissionSession && tab.id === 'work' ? 'Nộp sản phẩm' : tab.label}
+                </span>
               </button>
             );
           })}
@@ -116,7 +124,12 @@ export function FinalProjectStudentView({ classDoc, program, student, onUpdateSt
         <div className="p-4 sm:p-6">
           {activeTab === 'work' && (
             <div className="space-y-5">
-              {lessonOptions.length ? (
+              {isFinalSubmissionSession ? (
+                <div className="rounded-xl border border-brand-200 bg-brand-50/70 px-4 py-3 text-sm text-brand-800 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-100">
+                  <p className="font-semibold">Buổi cuối khóa · Nộp sản phẩm</p>
+                  <p className="mt-1">Em có thể nộp lại sản phẩm cuối cùng cho buổi {totalSessions}.</p>
+                </div>
+              ) : lessonOptions.length ? (
                 <Field label="Buổi đang làm" required>
                   <Select
                     value={workspaceLessonKey}
@@ -135,8 +148,9 @@ export function FinalProjectStudentView({ classDoc, program, student, onUpdateSt
                 </p>
               )}
 
-              <div className="grid gap-8 lg:grid-cols-2 lg:items-start">
-                <section className="min-w-0">
+              <div className={`grid gap-8 lg:items-start ${isFinalSubmissionSession ? 'lg:grid-cols-1' : 'lg:grid-cols-2'}`}>
+                {!isFinalSubmissionSession ? (
+                  <section className="min-w-0">
                   <h3 className="mb-3 text-base font-semibold text-slate-800 dark:text-slate-100">
                     Viết báo cáo
                   </h3>
@@ -157,7 +171,8 @@ export function FinalProjectStudentView({ classDoc, program, student, onUpdateSt
                     onChangeLink={(key, value) => setLinks((prev) => ({ ...prev, [key]: value }))}
                     onContinueAfterSubmit={scrollToSubmit}
                   />
-                </section>
+                  </section>
+                ) : null}
 
                 <section
                   ref={submitPanelRef}
@@ -165,7 +180,9 @@ export function FinalProjectStudentView({ classDoc, program, student, onUpdateSt
                   className="min-w-0 space-y-5"
                 >
                   <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">
-                    {FEATURE_DRIVE_SUBMISSION_ENABLED ? 'Nộp file & liên kết' : 'Liên kết sản phẩm'}
+                    {isFinalSubmissionSession
+                      ? 'Nộp sản phẩm cuối khóa'
+                      : FEATURE_DRIVE_SUBMISSION_ENABLED ? 'Nộp file & liên kết' : 'Liên kết sản phẩm'}
                   </h3>
                   {FEATURE_DRIVE_SUBMISSION_ENABLED ? (
                     <DriveSubmitPage
@@ -195,12 +212,14 @@ export function FinalProjectStudentView({ classDoc, program, student, onUpdateSt
                 </section>
               </div>
 
-              <ProgressReportHistory
-                studentId={student.id}
-                latestReportId={student.latestReportId}
-                since={classDoc?.currentCourseStartedAt}
-                embedded
-              />
+              {!isFinalSubmissionSession ? (
+                <ProgressReportHistory
+                  classCode={classDoc?.classCode}
+                  studentId={student.id}
+                  since={classDoc?.currentCourseStartedAt}
+                  embedded
+                />
+              ) : null}
             </div>
           )}
           {activeTab === 'guide' && (

@@ -31,6 +31,11 @@ let root;
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  localStorage.clear();
+  localStorage.setItem(
+    'hungtran-receipt:WEB1:s1',
+    JSON.stringify([{ kind: 'report', at: '2026-12-01T03:00:00.000Z', lessonKey: 'L10', summary: 'ok' }]),
+  );
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -74,7 +79,8 @@ describe('StudentPhaseHome', () => {
     expect(container.querySelector('.student-hero-orbit')).not.toBeNull();
     expect(text).toContain('10/14');
     expect(text).toContain('46%');
-    expect(text).toContain('Đã có');
+    expect(text).toContain('Báo cáo gửi từ máy này');
+    expect(text).not.toContain('Đã có');
     expect(text).toContain('BếpGọn');
     expect(text).toContain('Hành trình học tập');
     expect(text).toContain('Xem tài liệu buổi hiện tại');

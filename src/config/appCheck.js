@@ -1,7 +1,7 @@
 import { getToken, initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
-import { firebaseApp } from './firebase.js';
+import { E2E_EMULATOR, firebaseApp } from './firebase.js';
 
-const siteKey = import.meta.env.VITE_APPCHECK_SITE_KEY || '';
+const siteKey = E2E_EMULATOR ? '' : import.meta.env.VITE_APPCHECK_SITE_KEY || '';
 const debugToken = import.meta.env.VITE_APPCHECK_DEBUG_TOKEN || '';
 
 if (import.meta.env.DEV && debugToken) {

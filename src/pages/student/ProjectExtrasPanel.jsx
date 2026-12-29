@@ -35,17 +35,17 @@ function AccordionSection({ icon: Icon, title, hint, badge, defaultOpen = false,
 }
 
 export function ProjectExtrasPanel({ classDoc, student, links, onChangeLink, onOpenGuide, disabled = false }) {
-  const hasGithub = Boolean(student.projectGithubUrl?.trim());
-  const hasCanva = Boolean(student.projectCanvaUrl?.trim());
-  const hasSlides = Boolean(student.projectSlidesUrl?.trim());
-  const hasOther = Boolean(student.projectOtherUrl?.trim());
+  const hasGithub = Boolean(links?.githubUrl?.trim());
+  const hasCanva = Boolean(links?.canvaUrl?.trim());
+  const hasSlides = Boolean(links?.slidesUrl?.trim());
+  const hasOther = Boolean(links?.otherUrl?.trim());
   const linkParts = [
     hasGithub ? 'GitHub' : null,
     hasCanva ? 'Canva' : null,
     hasSlides ? 'Slides' : null,
     hasOther ? 'Link khác' : null,
   ].filter(Boolean);
-  const linkHint = linkParts.length ? linkParts.join(' · ') : 'Chưa có liên kết';
+  const linkHint = linkParts.length ? linkParts.join(' · ') : 'Để trống để giữ liên kết đã lưu';
 
   return (
     <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700">
@@ -69,13 +69,7 @@ export function ProjectExtrasPanel({ classDoc, student, links, onChangeLink, onO
         icon={Link2}
         title="Liên kết sản phẩm"
         hint={linkHint}
-        badge={
-          hasGithub || hasCanva || hasSlides ? (
-            <span className="rounded-full bg-green-100 px-2 py-0.5 text-[10px] font-medium text-green-700 dark:bg-green-500/15 dark:text-green-300">
-              Đã lưu
-            </span>
-          ) : null
-        }
+        badge={null}
       >
         <ProjectProductLinks
           student={student}

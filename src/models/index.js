@@ -38,8 +38,6 @@ export function toClassModel(snapshot) {
         }))
       : [],
     currentCourseStartedAt: toDate(data.currentCourseStartedAt),
-    previousClassCode: data.previousClassCode ?? '',
-    nextClassCode: data.nextClassCode ?? '',
     cohortId: data.cohortId ?? '',
     studentCount: Number(data.studentCount ?? 0),
     driveFolderId: data.driveFolderId ?? '',
@@ -329,6 +327,9 @@ export function toCurriculumProgramModel(snapshot, lessonsOverride = null) {
     description: data.description ?? '',
     active: Boolean(data.active ?? true),
     lessonsStorage: data.lessonsStorage ?? 'embedded',
+    lessonIndex: Array.isArray(data.lessonIndex)
+      ? data.lessonIndex.map((lesson, index) => normalizeLesson(lesson, index))
+      : [],
     updatedAt: toDate(data.updatedAt),
     lessons,
   };

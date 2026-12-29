@@ -103,7 +103,7 @@ vi.mock('firebase/firestore', () => ({
 }));
 
 import { submitKnowledgeReport } from './knowledgeReports.service.js';
-import { buildProgressReportWrite } from '../../netlify/functions/_lib/studentCommands.js';
+import { planReport, readReportForm } from '../../netlify/functions/_lib/studentCommands.js';
 
 const student = {
   id: 'student-1',
@@ -168,11 +168,25 @@ describe('student Firestore write shapes', () => {
   });
 
   it('plans a progress report that mirrors latest progress and keeps blank links', () => {
-    const plan = buildProgressReportWrite({
+    const form = readReportForm({
+      progressPercent: 45,
+      stage: 'Xây dựng sản phẩm',
+      status: 'Đang làm',
+      lessonKey: 'L02',
+      doneToday: 'Hoàn thành giao diện chính',
+      nextGoal: 'Kết nối dữ liệu thời tiết',
+      difficulties: '',
+      github: '',
+      canva: '',
+      slides: '',
+      other: 'http://example.com/app',
+    });
+    expect(form.ok).toBe(true);
+    const plan = planReport({
       student: {
         ...student,
         projectNameStatus: 'approved',
-        projectOtherUrl: 'https://example.com/kept',
+        projectGithubUrl: 'https://github.com/kept/repo',
       },
       classData: {
         ...classDoc,
@@ -180,20 +194,9 @@ describe('student Firestore write shapes', () => {
         hidden: false,
         curriculumPhase: 'final',
         finalMode: 'project',
+        curriculumCurrentSession: 3,
       },
-      form: {
-        progressPercent: 45,
-        stage: 'Xây dựng sản phẩm',
-        status: 'Đang làm',
-        lessonKey: 'L02',
-        doneToday: 'Hoàn thành giao diện chính',
-        nextGoal: 'Kết nối dữ liệu thời tiết',
-        difficulties: '',
-        github: '',
-        canva: '',
-        slides: '',
-        other: 'http://example.com/app',
-      },
+      values: form.values,
       existing: null,
     });
     expect(plan.ok).toBe(true);
@@ -205,7 +208,7 @@ describe('student Firestore write shapes', () => {
       lessonKey: 'L02',
       source: 'student-form',
       projectOtherUrl: 'https://example.com/app',
-      projectGithubUrl: '',
+      projectGithubUrl: 'https://github.com/kept/repo',
     });
     expect(plan.stalled).toBe(0);
     expect(plan.replay).toBe(false);

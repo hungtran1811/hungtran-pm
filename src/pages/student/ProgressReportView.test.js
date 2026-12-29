@@ -7,7 +7,6 @@ import { ToastProvider } from '../../ui/components/Toast.jsx';
 const submitProgressReport = vi.fn(async () => 'report-1');
 
 vi.mock('../../services/reports.service.js', () => ({
-  listReportsByStudent: vi.fn(async () => []),
   submitProgressReport: (...args) => submitProgressReport(...args),
 }));
 

@@ -43,11 +43,8 @@ export function ProjectProductLinks({
     }
   };
 
-  const dirty =
-    (links.githubUrl || '').trim() !== (student.projectGithubUrl || '').trim() ||
-    (links.canvaUrl || '').trim() !== (student.projectCanvaUrl || '').trim() ||
-    (links.slidesUrl || '').trim() !== (student.projectSlidesUrl || '').trim() ||
-    (links.otherUrl || '').trim() !== (student.projectOtherUrl || '').trim();
+  const dirty = ['githubUrl', 'canvaUrl', 'slidesUrl', 'otherUrl']
+    .some((key) => String(links[key] || '').trim());
 
   return (
     <div className={compact ? 'space-y-3' : 'card space-y-4 p-5'}>
@@ -139,6 +136,10 @@ export function ProjectProductLinks({
           </div>
         )}
       </div>
+
+      <p className="text-xs text-slate-500">
+        Liên kết đã lưu không hiện ở đây. Ô nào để trống thì liên kết đó được giữ nguyên.
+      </p>
 
       <Button
         type="button"

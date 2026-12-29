@@ -16,6 +16,14 @@ const CARD_TONE = {
   green: 'border-emerald-200 bg-white hover:border-emerald-400 dark:border-emerald-500/25 dark:hover:border-emerald-400/70 dark:bg-slate-900',
 };
 
+const ADMIN_STATUS_LABELS = {
+  submitted: 'Đã gửi',
+  missing: 'Thiếu',
+  stale: 'Cũ',
+  not_applicable: 'Không áp dụng',
+  unknown: 'Chưa xác minh',
+};
+
 function TrafficLight({ signal, label }) {
   return (
     <div className="flex items-center gap-1.5" role="img" aria-label={label}>
@@ -90,6 +98,29 @@ export function ClassCompletionRoster({
                 ) : null}
                 {projectName ? (
                   <p className="mt-1 line-clamp-1 text-xs text-slate-600 dark:text-slate-300">{projectName}</p>
+                ) : null}
+                {item.adminSummary ? (
+                  <div className="mt-1 flex w-full flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                    <span>{item.adminSummary.currentStatus || 'Chưa có trạng thái'}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{item.adminSummary.currentProgressPercent}%</span>
+                    {item.adminSummary.lessonCoverage?.status === 'known' ? (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>{item.adminSummary.lessonCoverage.openedLessons}/{item.adminSummary.lessonCoverage.totalLessons} bài đã mở</span>
+                      </>
+                    ) : null}
+                    {showReport ? (
+                      <span className="w-full">
+                        Báo cáo {ADMIN_STATUS_LABELS[item.adminSummary.reportStatus] || 'Chưa xác minh'}
+                      </span>
+                    ) : null}
+                    {showDrive ? (
+                      <span className="w-full">
+                        File {ADMIN_STATUS_LABELS[item.adminSummary.fileStatus] || 'Chưa xác minh'}
+                      </span>
+                    ) : null}
+                  </div>
                 ) : null}
                 <div className="mt-auto flex w-full flex-wrap gap-1.5 pt-3">
                   {showReport ? <StatusTick on={item.hasReport} label="Báo cáo" /> : null}

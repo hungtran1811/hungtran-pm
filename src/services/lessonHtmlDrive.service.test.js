@@ -7,6 +7,7 @@ vi.mock('../config/features.js', () => ({
 
 vi.mock('../config/firebase.js', () => ({
   auth: { currentUser: null },
+  E2E_EMULATOR: false,
 }));
 
 vi.mock('../lib/driveFunctionErrors.js', () => ({

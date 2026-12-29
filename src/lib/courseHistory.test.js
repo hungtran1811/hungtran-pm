@@ -1,82 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { courseWindowContains, filterRecordsByCourse, planCourseSwitch } from './courseHistory.js';
+import {
+  classifyCourseScope,
+  courseWindowContains,
+  filterRecordsByCourse,
+} from './courseHistory.js';
 
 const now = new Date('2026-11-23T12:00:00Z');
 const earlier = new Date('2026-06-01T00:00:00Z');
-
-describe('planCourseSwitch', () => {
-  it('records the finished course and resets each active student', () => {
-    const plan = planCourseSwitch({
-      classData: {
-        status: 'active',
-        curriculumProgramId: 'scratch-basic',
-        curriculumCurrentSession: 8,
-        finalMode: 'project',
-        currentCourseStartedAt: earlier,
-        courseHistory: [],
-      },
-      students: [
-        {
-          id: 's1',
-          active: true,
-          projectName: 'Mèo',
-          currentProgressPercent: 40,
-          projectGithubUrl: 'https://github.com/example/cat',
-        },
-        { id: 's2', active: false, projectName: 'Ẩn' },
-      ],
-      nextProgram: { id: 'gamemaker-basic', finalMode: 'project' },
-      previousProgramName: 'Scratch Basic',
-      previousTotalSessions: 14,
-      now,
-    });
-
-    expect(plan.ok).toBe(true);
-    expect(plan.early).toBe(true);
-    expect(plan.classPatch).toMatchObject({
-      curriculumProgramId: 'gamemaker-basic',
-      curriculumPhase: 'learning',
-      curriculumCurrentSession: 0,
-      currentCourseStartedAt: now,
-    });
-    expect(plan.classPatch.courseHistory).toEqual([
-      expect.objectContaining({
-        programId: 'scratch-basic',
-        programName: 'Scratch Basic',
-        sessionsTaught: 8,
-        totalSessions: 14,
-        endedAt: now,
-      }),
-    ]);
-    expect(plan.studentPatches).toHaveLength(1);
-    expect(plan.studentPatches[0]).toMatchObject({
-      id: 's1',
-      projectName: '',
-      currentProgressPercent: 0,
-      latestReportId: '',
-      openedLessonIds: [],
-    });
-    expect(plan.studentPatches[0].pastCourses[0]).toMatchObject({
-      programId: 'scratch-basic',
-      projectName: 'Mèo',
-      progressPercent: 40,
-      links: { github: 'https://github.com/example/cat' },
-    });
-  });
-
-  it('rejects the same program and a class that is not active', () => {
-    expect(planCourseSwitch({
-      classData: { status: 'active', curriculumProgramId: 'web' },
-      nextProgram: { id: 'web' },
-      now,
-    }).ok).toBe(false);
-    expect(planCourseSwitch({
-      classData: { status: 'completed', curriculumProgramId: 'web' },
-      nextProgram: { id: 'next' },
-      now,
-    }).ok).toBe(false);
-  });
-});
 
 describe('course windows', () => {
   const classDoc = {
@@ -107,5 +37,32 @@ describe('course windows', () => {
     expect(filterRecordsByCourse(records, manyCourses, '9', (item) => item.submittedAt)).toEqual([]);
     expect(filterRecordsByCourse(records, { courseHistory: [] }, 'current', (item) => item.submittedAt))
       .toEqual(records);
+  });
+
+  it('can keep records visible when the course boundary is unknown', () => {
+    const records = [{ id: 'old' }, { id: 'new' }];
+    const classDoc = {
+      currentCourseStartedAt: null,
+      courseHistory: [{ programId: 'old' }],
+    };
+    expect(filterRecordsByCourse(records, classDoc, 'current', (item) => item.submittedAt, {
+      fallbackOnUnknown: true,
+    })).toEqual(records);
+  });
+
+  it('infers the current read window from the previous course end', () => {
+    const previousEnd = new Date('2026-12-22T10:39:15.199Z');
+    const records = [
+      { id: 'old', submittedAt: new Date('2026-12-21T10:00:00Z') },
+      { id: 'current', submittedAt: new Date('2026-12-27T13:45:00Z') },
+    ];
+    const classDoc = {
+      currentCourseStartedAt: null,
+      courseHistory: [{ endedAt: previousEnd }],
+    };
+    const scope = classifyCourseScope(classDoc, 'current');
+    expect(scope).toMatchObject({ status: 'current', reliable: false, inferred: true });
+    expect(filterRecordsByCourse(records, classDoc, 'current', (item) => item.submittedAt))
+      .toEqual([records[1]]);
   });
 });
